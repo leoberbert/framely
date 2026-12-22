@@ -9,4 +9,4 @@
 - Preserve `--screenshot <arquivo>` e `--self-test <arquivo>`.
 - Execute formatação, compilação release, autoteste e inspeção visual antes de concluir.
 
-- Porte para Linux: leia `skills/zashcapture-linux-port/SKILL.md` antes de qualquer mudança de plataforma.
+- Porte para Linux: leia `skills/framely-linux-port/SKILL.md` antes de qualquer mudança de plataforma.

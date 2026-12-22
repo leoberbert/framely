@@ -295,7 +295,7 @@ pub fn start(mut cfg: MagnifierConfig) -> Result<MagnifierHandle, String> {
     let (tx, rx) = mpsc::channel::<Result<(), String>>();
     let (t_stop, t_run) = (stop.clone(), running.clone());
     let join = std::thread::Builder::new()
-        .name("zash-magnifier".into())
+        .name("framely-magnifier".into())
         .spawn(move || {
             let _guard = RunningGuard(t_run);
             // SAFETY: all Win32 objects are created, used and destroyed on this thread.
@@ -330,7 +330,7 @@ pub fn start(mut cfg: MagnifierConfig) -> Result<MagnifierHandle, String> {
 // ------------------------------------------------------------------ window
 
 #[cfg(windows)]
-const CLASS_NAME: &str = "ZashMagnifier";
+const CLASS_NAME: &str = "FramelyMagnifier";
 #[cfg(windows)]
 static CLASS: Once = Once::new();
 

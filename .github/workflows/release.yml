@@ -72,10 +72,10 @@ jobs:
         env:
           VERSION: ${{ needs.validate.outputs.version }}
         run: |
-          packaging/build-appimage.sh target/release/zashcapture "$VERSION" dist
-          (cd dist && sha256sum ZashCapture-*.AppImage | tee SHA256SUMS-linux.txt)
+          packaging/build-appimage.sh target/release/framely "$VERSION" dist
+          (cd dist && sha256sum Framely-*.AppImage | tee SHA256SUMS-linux.txt)
       - name: Verificar pacote e integração do desktop
-        run: xvfb-run -a packaging/check-appimage.sh "dist/ZashCapture-${{ needs.validate.outputs.version }}-x86_64.AppImage"
+        run: xvfb-run -a packaging/check-appimage.sh "dist/Framely-${{ needs.validate.outputs.version }}-x86_64.AppImage"
       - uses: actions/upload-artifact@v4
         with:
           name: linux-appimage
@@ -100,16 +100,16 @@ jobs:
         env:
           VERSION: ${{ needs.validate.outputs.version }}
         run: |
-          $name = "ZashCapture-$env:VERSION-windows-x64-portable"
+          $name = "Framely-$env:VERSION-windows-x64-portable"
           New-Item -ItemType Directory -Path "dist/$name" -Force | Out-Null
-          Copy-Item target/x86_64-pc-windows-msvc/release/zashcapture.exe "dist/$name/ZashCapture.exe"
+          Copy-Item target/x86_64-pc-windows-msvc/release/framely.exe "dist/$name/Framely.exe"
           Copy-Item LICENSE, README.md, CREDITS.md "dist/$name/"
           # Iniciador portátil: preferências e dados ficam na pasta "dados", ao lado do programa.
           @'
           @echo off
-          set "ZASHCAPTURE_HOME=%~dp0dados"
-          start "" "%~dp0ZashCapture.exe" %*
-          '@ | Set-Content -Path "dist/$name/ZashCapture-portatil.cmd" -Encoding ascii
+          set "FRAMELY_HOME=%~dp0dados"
+          start "" "%~dp0Framely.exe" %*
+          '@ | Set-Content -Path "dist/$name/Framely-portatil.cmd" -Encoding ascii
           Compress-Archive -Path "dist/$name" -DestinationPath "dist/$name.zip"
           Remove-Item -Recurse -Force "dist/$name"
           (Get-FileHash "dist/$name.zip" -Algorithm SHA256).Hash.ToLower() + "  $name.zip" | Set-Content "dist/SHA256SUMS-windows.txt" -Encoding ascii
@@ -149,6 +149,6 @@ jobs:
           if [ "$PRERELEASE" = "true" ]; then FLAGS+=(--prerelease); fi
           gh release create "$TAG" dist/* \
             --target "$GITHUB_SHA" \
-            --title "ZashCapture $TAG" \
+            --title "Framely $TAG" \
             --generate-notes \
             "${FLAGS[@]}"

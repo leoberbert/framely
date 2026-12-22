@@ -1,9 +1,9 @@
 [Desktop Entry]
 Type=Application
-Name=ZashCapture
+Name=Framely
 Comment=Captura, anotação e gravação de tela
-Exec=zashcapture
-Icon=zashcapture
+Exec=framely
+Icon=framely
 Terminal=false
 Categories=Graphics;Utility;
-StartupWMClass=zashcapture
+StartupWMClass=framely

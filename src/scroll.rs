@@ -30,9 +30,9 @@ fn grab(rect: Rect4) -> Result<Shot, String> {
     Ok(prev)
 }
 
-/// Diagnostic log enabled by `ZASHCAPTURE_TRACE=<file>`; used by the parity tests.
+/// Diagnostic log enabled by `FRAMELY_TRACE=<file>`; used by the parity tests.
 fn trace(msg: &str) {
-    if let Some(path) = std::env::var_os("ZASHCAPTURE_TRACE") {
+    if let Some(path) = std::env::var_os("FRAMELY_TRACE") {
         use std::io::Write;
         if let Ok(mut f) = std::fs::OpenOptions::new()
             .create(true)
@@ -46,7 +46,7 @@ fn trace(msg: &str) {
 
 /// With tracing on, save a frame next to the log so mismatches can be inspected offline.
 fn trace_frame(name: &str, shot: &Shot) {
-    if let Some(path) = std::env::var_os("ZASHCAPTURE_TRACE") {
+    if let Some(path) = std::env::var_os("FRAMELY_TRACE") {
         let dir = std::path::Path::new(&path)
             .parent()
             .map(|p| p.to_path_buf());

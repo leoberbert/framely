@@ -1,4 +1,4 @@
-<h1 align="center">📸 ZashCapture</h1>
+<h1 align="center">📸 Framely</h1>
 
 <p align="center">
   <strong>Captura, anotação e gravação de tela para Windows e Linux (X11 e Wayland).</strong><br>
@@ -6,7 +6,7 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/leoberbert/zashcapture/actions/workflows/ci.yml"><img src="https://img.shields.io/github/actions/workflow/status/leoberbert/zashcapture/ci.yml?style=for-the-badge&logo=githubactions&logoColor=white&label=CI" alt="CI"></a>
+  <a href="https://github.com/leoberbert/framely/actions/workflows/ci.yml"><img src="https://img.shields.io/github/actions/workflow/status/leoberbert/framely/ci.yml?style=for-the-badge&logo=githubactions&logoColor=white&label=CI" alt="CI"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/licen%C3%A7a-MIT-green?style=for-the-badge" alt="Licença MIT"></a>
 </p>
 
@@ -26,7 +26,7 @@
 
 ---
 
-ZashCapture é um utilitário compacto de captura de tela para Windows e Linux (X11/XWayland), reconstruído de forma independente a partir de evidências funcionais do FastStone Capture 8.2. Nenhum arquivo visual, marca ou código do aplicativo de referência foi incorporado.
+Framely é um utilitário compacto de captura de tela para Windows e Linux (X11/XWayland), reconstruído de forma independente a partir de evidências funcionais do FastStone Capture 8.2. Nenhum arquivo visual, marca ou código do aplicativo de referência foi incorporado.
 
 ## Estado desta entrega
 
@@ -36,21 +36,21 @@ Captura rolável compõe a página inteira (clique no controle a rolar; Esc ou E
 
 ## Baixar
 
-Na [página de releases](https://github.com/leoberbert/zashcapture/releases/latest):
+Na [página de releases](https://github.com/leoberbert/framely/releases/latest):
 
-- **Linux:** `ZashCapture-<versão>-x86_64.AppImage`. `chmod +x` e execute. Usa as bibliotecas X11 e OpenGL do sistema (veja os requisitos abaixo).
-- **Windows:** `ZashCapture-<versão>-windows-x64-portable.zip`. Extraia e abra `ZashCapture-portatil.cmd` para guardar as preferências na pasta `dados`, ao lado do programa, ou `ZashCapture.exe` para usar `%APPDATA%`.
+- **Linux:** `Framely-<versão>-x86_64.AppImage`. `chmod +x` e execute. Usa as bibliotecas X11 e OpenGL do sistema (veja os requisitos abaixo).
+- **Windows:** `Framely-<versão>-windows-x64-portable.zip`. Extraia e abra `Framely-portatil.cmd` para guardar as preferências na pasta `dados`, ao lado do programa, ou `Framely.exe` para usar `%APPDATA%`.
 - `SHA256SUMS.txt` com os checksums. O executável do Windows não é assinado.
 
-Para o ícone aparecer no menu e no dock (incluindo Niri), guarde o AppImage em uma pasta permanente e execute `./ZashCapture-<versão>-x86_64.AppImage --install-desktop`. Isso instala o atalho e os ícones no diretório de dados do usuário, sem root. Depois, abra pelo menu do desktop. Se mover o AppImage, execute o comando novamente. A miniatura do arquivo `.AppImage` no gerenciador de arquivos depende do suporte dele a AppImages; não é o ícone do dock.
+Para o ícone aparecer no menu e no dock (incluindo Niri), guarde o AppImage em uma pasta permanente e execute `./Framely-<versão>-x86_64.AppImage --install-desktop`. Isso instala o atalho e os ícones no diretório de dados do usuário, sem root. Depois, abra pelo menu do desktop. Se mover o AppImage, execute o comando novamente. A miniatura do arquivo `.AppImage` no gerenciador de arquivos depende do suporte dele a AppImages; não é o ícone do dock.
 
-Sem FUSE disponível, use `./ZashCapture-<versão>-x86_64.AppImage --appimage-extract-and-run` (também antes de `--install-desktop`). O atalho instalado já usa esse modo e não requer montagem FUSE.
+Sem FUSE disponível, use `./Framely-<versão>-x86_64.AppImage --appimage-extract-and-run` (também antes de `--install-desktop`). O atalho instalado já usa esse modo e não requer montagem FUSE.
 
 ## Compilar e executar
 
 1. Instale o Rust estável.
 2. Execute `cargo build --release` nesta pasta.
-3. Abra `target/release/zashcapture.exe` (Windows) ou `target/release/zashcapture` (Linux).
+3. Abra `target/release/framely.exe` (Windows) ou `target/release/framely` (Linux).
 
 ### Linux
 
@@ -60,8 +60,8 @@ Requer bibliotecas de execução de X11 e OpenGL (`libx11`, `libxi`, `libxcursor
 - Captura no Wayland (sem X11 não há captura silenciosa): serviço `org.gnome.Shell.Screenshot` (GNOME, niri), `grim` (wlroots), `spectacle` (KDE) ou `gnome-screenshot`. Em X11 a captura é direta.
 - Impressão: CUPS (`lpstat`, `lp`). Áudio do gravador: `parecord` (PulseAudio/PipeWire). Abrir pastas: `xdg-open`. Som da captura: `canberra-gtk-play` ou `paplay`.
 - Fontes do painel de texto: via `fc-match`; famílias do Windows ausentes ficam indisponíveis (Arial, Times New Roman e Courier New usam as fontes Liberation equivalentes).
-- Ícone e atalho de menu: `packaging/zashcapture.desktop` e `packaging/icons/` (SVG e PNG de 16 a 512 px, em `hicolor`). Instalação manual: copie o `.desktop` para `~/.local/share/applications/` e a pasta `hicolor` para `~/.local/share/icons/`.
-- Configurações em `$XDG_CONFIG_HOME/zashcapture/settings.json`.
+- Ícone e atalho de menu: `packaging/framely.desktop` e `packaging/icons/` (SVG e PNG de 16 a 512 px, em `hicolor`). Instalação manual: copie o `.desktop` para `~/.local/share/applications/` e a pasta `hicolor` para `~/.local/share/icons/`.
+- Configurações em `$XDG_CONFIG_HOME/framely/settings.json`.
 
 No Niri, os dois botões de janela ocultam a barra e abrem o seletor do compositor: clique na janela desejada ou pressione `Esc` para cancelar. A seleção é da janela inteira, não de controles internos. Em sessões Wayland, clique em um submenu da barra para abri-lo e use **Voltar** ou `Esc` para retornar.
 

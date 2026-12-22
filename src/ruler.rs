@@ -38,7 +38,7 @@ const LABEL_W: i32 = 90;
 /// Key auto-repeat of the keyboard nudging.
 const REPEAT_DELAY_MS: u64 = 350;
 const REPEAT_RATE_MS: u64 = 40;
-const CLASS: &str = "ZashRuler";
+const CLASS: &str = "FramelyRuler";
 
 // ------------------------------------------------------------------ config
 
@@ -475,7 +475,7 @@ pub fn start(mut cfg: RulerConfig) -> Result<RulerHandle, String> {
     let (tx, rx) = mpsc::channel();
     let (s2, sh2) = (stop.clone(), shared.clone());
     let join = std::thread::Builder::new()
-        .name("zash-ruler".into())
+        .name("framely-ruler".into())
         .spawn(move || run(cfg, sh2, s2, tx))
         .map_err(|e| format!("Não foi possível iniciar a régua: {e}"))?;
     let handle = RulerHandle {

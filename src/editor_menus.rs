@@ -678,7 +678,7 @@ pub fn help_menu(_s: &MenuState) -> Vec<MenuItem> {
     vec![
         it(Cmd::Help, "Ajuda"),
         MenuItem::sep(),
-        it(Cmd::About, "Sobre o ZashCapture"),
+        it(Cmd::About, "Sobre o Framely"),
     ]
 }
 

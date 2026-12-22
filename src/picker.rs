@@ -507,7 +507,7 @@ pub fn start(mut cfg: PickerConfig) -> Result<PickerHandle, String> {
     let (tx, rx) = mpsc::channel::<Result<(), String>>();
     let (t_stop, t_run, t_last) = (stop.clone(), running.clone(), last.clone());
     let join = std::thread::Builder::new()
-        .name("zash-picker".into())
+        .name("framely-picker".into())
         .spawn(move || {
             let _guard = RunningGuard(t_run);
             worker(&cfg, &t_stop, &t_last, tx);
@@ -981,7 +981,7 @@ fn run_pick(
         });
 
         let (wname, inst) =
-            register_class(&SURFACE_CLASS, "ZashPickerShot", surface_proc, IDC_CROSS);
+            register_class(&SURFACE_CLASS, "FramelyPickerShot", surface_proc, IDC_CROSS);
         let title = wide("");
         let hwnd = CreateWindowExW(
             WS_EX_TOPMOST | WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE,
@@ -1607,7 +1607,7 @@ fn run_dialog(
             DeleteObject(d.strip);
         };
 
-        let (wname, inst) = register_class(&DLG_CLASS, "ZashPickerDialog", dlg_proc, IDC_ARROW);
+        let (wname, inst) = register_class(&DLG_CLASS, "FramelyPickerDialog", dlg_proc, IDC_ARROW);
         let style = WS_POPUP | WS_MINIMIZEBOX;
         let ex = WS_EX_TOPMOST;
         let (ow, oh) = (l.client.0, l.client.1 + l.title_h);
@@ -2362,7 +2362,7 @@ mod tests {
         let h = start(PickerConfig::default()).expect("picker must start");
         std::thread::sleep(Duration::from_millis(300));
         assert!(h.is_running());
-        let w = windows_of_class("ZashPickerShot");
+        let w = windows_of_class("FramelyPickerShot");
         assert_eq!(w.len(), 1);
         let r = w[0];
         assert_eq!(
@@ -2373,8 +2373,8 @@ mod tests {
         h.stop();
         h.stop();
         drop(h);
-        assert!(windows_of_class("ZashPickerShot").is_empty());
-        assert!(windows_of_class("ZashPickerDialog").is_empty());
+        assert!(windows_of_class("FramelyPickerShot").is_empty());
+        assert!(windows_of_class("FramelyPickerDialog").is_empty());
     }
 
     #[cfg(windows)]
@@ -2390,7 +2390,7 @@ mod tests {
             let mut w = Vec::new();
             while w.is_empty() && t0.elapsed() < Duration::from_secs(2) {
                 std::thread::sleep(Duration::from_millis(20));
-                w = windows_of_class("ZashPickerDialog");
+                w = windows_of_class("FramelyPickerDialog");
             }
             assert_eq!(w.len(), 1);
             let (ow, oh) = (w[0].right - w[0].left, w[0].bottom - w[0].top);
@@ -2403,7 +2403,7 @@ mod tests {
             assert!(matches!(end, DlgEnd::Stopped));
             assert_eq!(m.rgb, [26, 26, 26]);
         });
-        assert!(windows_of_class("ZashPickerDialog").is_empty());
+        assert!(windows_of_class("FramelyPickerDialog").is_empty());
         assert_eq!(*last.lock().unwrap(), Some([26, 26, 26]));
     }
 }

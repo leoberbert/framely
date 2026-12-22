@@ -73,7 +73,7 @@
 
 ## 10. Distribuição
 
-- [x] Compilar e executar no Linux (X11/XWayland); `packaging/zashcapture.desktop`. Faltam AppImage/.deb e ícone próprio.
+- [x] Compilar e executar no Linux (X11/XWayland); `packaging/framely.desktop`. Faltam AppImage/.deb e ícone próprio.
 - [ ] Gerar binário release assinado.
 - [ ] Criar instalador por usuário e desinstalação limpa.
 

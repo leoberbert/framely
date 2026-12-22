@@ -46,12 +46,15 @@ use ui::{Icon, Ui};
 use win::{MenuItem, TrayEvent};
 use workspace::{Workspace, WorkspaceExit, WorkspaceTool};
 
-const BASE_W: i32 = 347;
-const BAR_H: i32 = 58;
+/// Toolbar geometry (logical px): title row, then one row of square tool buttons.
+const BASE_W: i32 = 476; // nine capture buttons + Output + settings
+const BAR_H: i32 = 78;
+const TITLE_H: f32 = 28.0;
+const TOOL_W: f32 = 40.0;
 
 fn window_conf() -> Conf {
     Conf {
-        window_title: "ZashCapture".into(),
+        window_title: "Framely".into(),
         window_width: BASE_W,
         window_height: BAR_H,
         window_resizable: false,
@@ -171,7 +174,7 @@ struct App {
     screen: Screen,
     last_shot: Option<Shot>,
     hwnd: isize,
-    /// Last top-level window other than ZashCapture that had the foreground.
+    /// Last top-level window other than Framely that had the foreground.
     last_external: isize,
     automated: bool,
     screenshot: Option<PathBuf>,
@@ -221,9 +224,9 @@ impl App {
         let (tray_tx, tray_rx) = mpsc::channel();
         let tray = if screenshot.is_none() {
             #[cfg(windows)]
-            let t = win::Tray::start(tray_tx, "ZashCapture");
+            let t = win::Tray::start(tray_tx, "Framely");
             #[cfg(not(windows))]
-            let t = win::Tray::start_with_menu(tray_tx, "ZashCapture", Self::tray_menu());
+            let t = win::Tray::start_with_menu(tray_tx, "Framely", Self::tray_menu());
             t
         } else {
             None
@@ -343,9 +346,9 @@ impl App {
             "Capture Freehand Region",
         ));
         v.push((
-            Btn::Act(Action::FullScreen),
-            Icon::Full,
-            "Capture Full Screen",
+            Btn::Act(Action::Fixed),
+            Icon::Fixed,
+            "Capture Fixed-Size Region",
         ));
         v.push((
             Btn::Act(Action::Scrolling),
@@ -353,9 +356,9 @@ impl App {
             "Capture Scrolling Window",
         ));
         v.push((
-            Btn::Act(Action::Fixed),
-            Icon::Fixed,
-            "Capture Fixed-Size Region",
+            Btn::Act(Action::FullScreen),
+            Icon::Full,
+            "Capture Full Screen",
         ));
         if e & extras::RECORDER != 0 {
             v.push((Btn::Act(Action::Recorder), Icon::Record, "Screen Recorder"));
@@ -401,7 +404,7 @@ impl App {
     }
 
     fn bar_w(&self) -> i32 {
-        BASE_W + 29 * (self.buttons().len() as i32 - 9)
+        BASE_W + TOOL_W as i32 * (self.buttons().len() as i32 - 9)
     }
 
     fn remember_toolbar_pos(&mut self) {
@@ -438,7 +441,7 @@ impl App {
             BAR_H,
             false,
         );
-        win::set_title(self.hwnd, "ZashCapture");
+        win::set_title(self.hwnd, "Framely");
         win::exclude_from_capture(self.hwnd, false);
         win::set_toolbar_accessibility(true);
         if !self.hidden {
@@ -518,14 +521,14 @@ impl App {
     /// Text of the title strip, the same as the window title used for the taskbar.
     fn window_title(&self) -> &'static str {
         match &self.screen {
-            Screen::Editor => "ZashCapture — Editor",
-            Screen::Settings(_) => "ZashCapture — Configurações",
-            Screen::Caption(_) => "ZashCapture — Legenda",
+            Screen::Editor => "Framely — Editor",
+            Screen::Settings(_) => "Framely — Configurações",
+            Screen::Caption(_) => "Framely — Legenda",
             Screen::Recorder if self.recorder.is_recording() => "Gravando…",
             Screen::Recorder => "Gravador de tela",
-            Screen::Toolbar | Screen::Overlay(_) => "ZashCapture",
+            Screen::Toolbar | Screen::Overlay(_) => "Framely",
             #[cfg(not(windows))]
-            Screen::Tool(_) => "ZashCapture",
+            Screen::Tool(_) => "Framely",
         }
     }
 
@@ -539,7 +542,7 @@ impl App {
             760 + chrome::TITLE_H as i32,
             false,
         );
-        win::set_title(self.hwnd, "ZashCapture — Editor");
+        win::set_title(self.hwnd, "Framely — Editor");
         win::show_window(self.hwnd);
         win::focus_window(self.hwnd);
         self.hidden = false;
@@ -565,7 +568,7 @@ impl App {
             settings_ui::DLG_H + chrome::TITLE_H as i32,
             false,
         );
-        win::set_title(self.hwnd, "ZashCapture — Configurações");
+        win::set_title(self.hwnd, "Framely — Configurações");
         win::show_window(self.hwnd);
         win::focus_window(self.hwnd);
         self.hidden = false;
@@ -616,7 +619,7 @@ impl App {
                 150 + chrome::TITLE_H as i32,
                 true,
             );
-            win::set_title(self.hwnd, "ZashCapture — Legenda");
+            win::set_title(self.hwnd, "Framely — Legenda");
             win::show_window(self.hwnd);
             win::focus_window(self.hwnd);
             self.hidden = false;
@@ -696,7 +699,7 @@ impl App {
             }
             #[cfg(windows)]
             Action::ActiveWindow => {
-                // A toolbar click makes ZashCapture the foreground window, so fall back to the last other one.
+                // A toolbar click makes Framely the foreground window, so fall back to the last other one.
                 let target = win::foreground_top_level()
                     .filter(|&h| h != self.hwnd)
                     .unwrap_or(self.last_external);
@@ -1133,9 +1136,9 @@ impl App {
             ID_SKIN_DARK => self.settings.dark_theme = true,
             ID_SKIN_LIGHT => self.settings.dark_theme = false,
             ID_ABOUT => self.open_message(
-                "Sobre o ZashCapture",
+                "Sobre o Framely",
                 &format!(
-                    "ZashCapture {}\nUtilitário de captura, anotação e gravação de tela.\nConstruído de forma independente; sem código ou arte do aplicativo de referência.",
+                    "Framely {}\nUtilitário de captura, anotação e gravação de tela.\nConstruído de forma independente; sem código ou arte do aplicativo de referência.",
                     env!("CARGO_PKG_VERSION")
                 ),
                 ui,
@@ -1185,57 +1188,44 @@ impl App {
         let size = ui.size();
         let w = size.x;
         ui.rect(0.0, 0.0, size.x, size.y, t.border);
-        ui.rect(1.0, 1.0, size.x - 2.0, 21.0, t.panel);
-        ui.rect(1.0, 18.0, size.x - 2.0, 4.0, t.border);
-        ui.rect(1.0, 22.0, size.x - 2.0, 35.0, t.panel2);
-        ui.line(1.0, 22.0, size.x - 1.0, 22.0, 1.0, t.border);
-        // Original artwork is deliberately not copied; this small mark gives ZashCapture its own identity.
-        ui.line(
-            5.0,
-            17.0,
-            13.0,
-            5.0,
-            2.0,
-            Color::from_rgba(10, 177, 94, 255),
-        );
-        ui.line(
-            13.0,
-            5.0,
-            19.0,
-            17.0,
-            2.0,
-            Color::from_rgba(238, 45, 64, 255),
-        );
+        ui.rect(1.0, 1.0, size.x - 2.0, size.y - 2.0, t.panel2);
+        ui.rect(1.0, 1.0, size.x - 2.0, TITLE_H - 1.0, t.panel);
+        ui.line(1.0, TITLE_H, size.x - 1.0, TITLE_H, 1.0, t.border);
+        // Original artwork is deliberately not copied; this small mark gives Framely its own identity.
+        let mark_y = TITLE_H / 2.0;
+        ui.line(8.0, mark_y + 7.0, 15.0, mark_y - 7.0, 3.0, t.accent);
+        ui.line(15.0, mark_y - 7.0, 22.0, mark_y + 7.0, 3.0, t.accent);
         let title = if let Some((_, until)) = self.pending {
             format!(
-                "ZashCapture · {}s (Esc)",
+                "Framely · {}s (Esc)",
                 (until - get_time()).ceil().max(0.0) as u32
             )
         } else {
-            "ZashCapture".to_string()
+            "Framely".to_string()
         };
-        ui.text(&title, 22.0, 11.5, 11.0, t.text);
+        ui.text(&title, 32.0, TITLE_H / 2.0, 14.0, t.text);
 
         // title-bar buttons: minimise to tray and close
-        let (min_x, close_x) = (w - 37.0, w - 16.0);
-        for (bx, glyph, sz) in [(min_x, "—", 13.0), (close_x, "×", 14.0)] {
-            if ui.hovered(bx - 3.0, 2.0, 18.0, 18.0) {
-                ui.rect(bx - 3.0, 2.0, 18.0, 18.0, t.hover);
+        let (min_x, close_x) = (w - 46.0, w - 22.0);
+        let ty = (TITLE_H - 20.0) / 2.0;
+        for (bx, glyph, sz) in [(min_x, "—", 15.0), (close_x, "×", 17.0)] {
+            if ui.hovered(bx - 3.0, ty, 20.0, 20.0) {
+                ui.round_rect(bx - 3.0, ty, 20.0, 20.0, 5.0, t.hover);
             }
-            ui.text(glyph, bx, 11.0, sz, t.text);
+            ui.text(glyph, bx, TITLE_H / 2.0, sz, t.text);
         }
         if ui.pressed {
-            if ui.hovered(min_x - 3.0, 2.0, 18.0, 18.0) {
+            if ui.hovered(min_x - 3.0, ty, 20.0, 20.0) {
                 self.hide_to_tray();
                 return;
-            } else if ui.hovered(close_x - 3.0, 2.0, 18.0, 18.0) {
+            } else if ui.hovered(close_x - 3.0, ty, 20.0, 20.0) {
                 if self.settings.close_to_tray {
                     self.hide_to_tray();
                 } else {
                     self.quit_app();
                 }
                 return;
-            } else if ui.hovered(0.0, 0.0, w - 44.0, 22.0) {
+            } else if ui.hovered(0.0, 0.0, w - 52.0, TITLE_H) {
                 self.toolbar_drag = Some(win::drag_anchor(self.hwnd));
             }
         }
@@ -1249,42 +1239,36 @@ impl App {
         }
 
         let mut hit = None;
-        let mut x = 3.0;
+        let by = TITLE_H + 5.0;
+        let selected = self.settings.last_action.unwrap_or(Action::Rectangle);
+        let mut x = 6.0;
         for (btn, icon, tip) in self.buttons() {
-            if ui.icon_button(x, 24.0, 29.0, 29.0, icon, tip, false) {
+            let is_selected = matches!(btn, Btn::Act(a) if a == selected);
+            if ui.tool_button(x, by, TOOL_W, TOOL_W, icon, tip, is_selected) {
                 hit = Some(btn);
             }
-            x += 29.0;
+            x += TOOL_W;
         }
-        ui.line(
-            x + 2.0,
-            27.0,
-            x + 2.0,
-            51.0,
-            1.0,
-            Color::from_rgba(159, 176, 190, 255),
-        );
-        x += 6.0;
+        let sep =
+            |ui: &Ui, x: f32| ui.line(x + 4.0, by + 6.0, x + 4.0, by + TOOL_W - 6.0, 1.0, t.border);
+        sep(ui, x);
+        x += 10.0;
         let out_x = x;
-        let out_clicked = ui.icon_button(x, 24.0, 37.0, 29.0, Icon::Output, "Output", false);
-        x += 37.0;
-        ui.line(
-            x + 2.0,
-            27.0,
-            x + 2.0,
-            51.0,
-            1.0,
-            Color::from_rgba(159, 176, 190, 255),
-        );
-        x += 6.0;
+        let out_clicked = ui.tool_button(x, by, 44.0, TOOL_W, Icon::Output, "Output", false);
+        x += 44.0;
+        sep(ui, x);
+        x += 10.0;
         let gear_x = x;
-        let gear_clicked = ui.icon_button(x, 24.0, 29.0, 29.0, Icon::Gear, "Settings", false);
+        let gear_clicked = ui.tool_button(x, by, TOOL_W, TOOL_W, Icon::Gear, "Settings", false);
 
         let origin = win::window_pos(self.hwnd);
         let s = ui.scale;
         if out_clicked {
             let items = self.output_menu();
-            let at = (origin.0 + (out_x * s) as i32, origin.1 + (56.0 * s) as i32);
+            let at = (
+                origin.0 + (out_x * s) as i32,
+                origin.1 + ((BAR_H - 2) as f32 * s) as i32,
+            );
             self.open_modal(
                 Modal::menu(AppTag::Menu, items, Vec2::ZERO, Vec::new()),
                 Some(at),
@@ -1294,7 +1278,7 @@ impl App {
             let items = self.gear_menu();
             let at = (
                 origin.0 + ((gear_x - 150.0) * s) as i32,
-                origin.1 + (56.0 * s) as i32,
+                origin.1 + ((BAR_H - 2) as f32 * s) as i32,
             );
             self.open_modal(
                 Modal::menu(AppTag::Menu, items, Vec2::ZERO, Vec::new()),
@@ -1871,10 +1855,10 @@ fn arg(name: &str) -> Option<PathBuf> {
         .and_then(|i| a.get(i + 1))
         .map(PathBuf::from)
 }
-/// `ZASHCAPTURE_TEST_POINTER=x,y`: pointer position used by the automated modes.
+/// `FRAMELY_TEST_POINTER=x,y`: pointer position used by the automated modes.
 #[cfg(not(windows))]
 fn test_pointer() -> Option<(f32, f32)> {
-    let v = std::env::var("ZASHCAPTURE_TEST_POINTER").ok()?;
+    let v = std::env::var("FRAMELY_TEST_POINTER").ok()?;
     let (x, y) = v.split_once(',')?;
     Some((x.trim().parse().ok()?, y.trim().parse().ok()?))
 }
@@ -1932,10 +1916,10 @@ async fn main() {
         if app.automated {
             // Test hooks of the automated modes: a fixed pointer and one click, since a headless
             // run has no input device. `--screenshot-tool` starts a screen tool on the frozen screen.
-            if app.frames == 6 && std::env::var_os("ZASHCAPTURE_TEST_CLICK").is_some() {
+            if app.frames == 6 && std::env::var_os("FRAMELY_TEST_CLICK").is_some() {
                 ui.pressed = true;
             }
-            if app.frames == 4 && std::env::var_os("ZASHCAPTURE_TEST_EDITOR").is_some() {
+            if app.frames == 4 && std::env::var_os("FRAMELY_TEST_EDITOR").is_some() {
                 app.open_editor(Shot::filled(800, 500, [60, 90, 140, 255]), "Teste");
             }
             if app.frames == 4 {

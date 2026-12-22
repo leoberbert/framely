@@ -456,7 +456,7 @@ impl Workspace {
         let text = format!("\"{name}\" foi modificada e não foi salva.\n\nFechar sem salvar?");
         self.modal = Some(Modal::message(
             WsTag::Discard { all, asks, exit },
-            "ZashCapture",
+            "Framely",
             &text,
             true,
         ));
@@ -652,11 +652,11 @@ impl Workspace {
         // ---- title
         let title = match self.tabs.get(self.active) {
             Some(e) => format!(
-                "{}{} — ZashCapture Editor",
+                "{}{} — Framely Editor",
                 e.display_title(),
                 if e.dirty { " *" } else { "" }
             ),
-            None => "ZashCapture — Editor".to_string(),
+            None => "Framely — Editor".to_string(),
         };
         if title != self.last_title {
             win::set_title(hwnd, &title);
@@ -2082,9 +2082,9 @@ impl Workspace {
             Cmd::OpenSettings => return Some(WorkspaceExit::OpenSettings),
             Cmd::Help => self.open_message("Ajuda — atalhos do editor", &help_text()),
             Cmd::About => self.open_message(
-                "Sobre o ZashCapture",
+                "Sobre o Framely",
                 &format!(
-                    "ZashCapture {}\nCaptura de tela, edição e gravação.",
+                    "Framely {}\nCaptura de tela, edição e gravação.",
                     env!("CARGO_PKG_VERSION")
                 ),
             ),
@@ -2348,7 +2348,7 @@ impl Workspace {
         let flat = e.flat(font);
         let result = crate::img::encode(&flat, crate::img::Format::Png, 90).and_then(|bytes| {
             let path = std::env::temp_dir().join(format!(
-                "zashcapture-{}.png",
+                "framely-{}.png",
                 std::time::SystemTime::now()
                     .duration_since(std::time::UNIX_EPOCH)
                     .map(|d| d.as_nanos())

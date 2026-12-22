@@ -25,30 +25,32 @@ pub fn rgb(r: u8, g: u8, b: u8) -> Color {
 impl Theme {
     pub fn dark() -> Theme {
         Theme {
-            bg: rgb(24, 28, 27),
-            panel: rgb(32, 37, 35),
-            panel2: rgb(42, 49, 46),
-            text: rgb(239, 243, 240),
-            dim: rgb(167, 181, 173),
-            accent: rgb(79, 197, 132),
-            accent_text: rgb(16, 39, 25),
-            border: rgb(79, 93, 85),
-            hover: rgb(58, 72, 64),
+            // Graphite Emerald: neutral graphite surfaces; emerald only on interactive
+            // elements, selected tools and primary actions.
+            bg: rgb(16, 18, 22),
+            panel: rgb(27, 30, 36),
+            panel2: rgb(32, 36, 43),
+            text: rgb(230, 234, 240),
+            dim: rgb(161, 168, 179),
+            accent: rgb(52, 211, 153),
+            accent_text: rgb(6, 40, 28),
+            border: rgb(67, 74, 86),
+            hover: rgb(47, 53, 63),
             danger: rgb(255, 139, 147),
-            ok: rgb(105, 212, 149),
+            ok: rgb(52, 211, 153),
         }
     }
     pub fn light() -> Theme {
         Theme {
-            bg: rgb(241, 244, 241),
+            bg: rgb(240, 242, 245),
             panel: rgb(255, 255, 255),
-            panel2: rgb(230, 236, 231),
-            text: rgb(28, 39, 32),
-            dim: rgb(82, 100, 89),
-            accent: rgb(20, 118, 66),
+            panel2: rgb(230, 233, 238),
+            text: rgb(27, 30, 36),
+            dim: rgb(84, 92, 104),
+            accent: rgb(13, 125, 90),
             accent_text: rgb(255, 255, 255),
-            border: rgb(159, 177, 164),
-            hover: rgb(209, 223, 213),
+            border: rgb(157, 165, 177),
+            hover: rgb(210, 215, 223),
             danger: rgb(184, 32, 48),
             ok: rgb(20, 118, 66),
         }
@@ -391,6 +393,32 @@ impl Ui {
         }
         let col = if active { t.accent_text } else { t.text };
         self.icon(icon, x + w / 2.0, y + h / 2.0, w.min(h) * 0.56, col, active);
+        self.tooltip(id, hov, tip, x, y, h);
+        hov && self.pressed
+    }
+
+    /// Toolbar tool button: rounded tile; the selected tool gets an emerald-tinted tile and an
+    /// emerald icon outline.
+    pub fn tool_button(
+        &mut self,
+        x: f32,
+        y: f32,
+        w: f32,
+        h: f32,
+        icon: Icon,
+        tip: &str,
+        selected: bool,
+    ) -> bool {
+        let id = (x as u64) << 20 ^ (y as u64) << 8 ^ icon as u64;
+        let hov = self.hovered(x, y, w, h);
+        let t = self.theme;
+        if selected {
+            self.round_rect(x, y, w, h, 9.0, blend(t.panel2, t.accent, 0.18));
+        } else if hov {
+            self.round_rect(x, y, w, h, 9.0, t.hover);
+        }
+        let col = if selected { t.accent } else { t.text };
+        self.icon(icon, x + w / 2.0, y + h / 2.0, h * 0.62, col, false);
         self.tooltip(id, hov, tip, x, y, h);
         hov && self.pressed
     }
@@ -814,7 +842,6 @@ impl Ui {
             Icon::Window => {
                 r(-7.0, -6.0, 14.0, 12.0, c);
                 l(-7.0, -3.0, 7.0, -3.0, c);
-                self.circle(cx - 5.0 * u, cy - 4.5 * u, 0.8 * u, acc);
             }
             Icon::Object => {
                 r(-7.0, -6.0, 14.0, 12.0, c);
@@ -823,8 +850,8 @@ impl Ui {
             Icon::Rect => {
                 for i in 0..4 {
                     let a = -7.0 + i as f32 * 4.0;
-                    l(a, -6.0, a + 2.2, -6.0, c);
-                    l(a, 6.0, a + 2.2, 6.0, c);
+                    l(a, -7.0, a + 2.2, -7.0, c);
+                    l(a, 7.0, a + 2.2, 7.0, c);
                     l(-7.0, a, -7.0, a + 2.2, c);
                     l(7.0, a, 7.0, a + 2.2, c);
                 }
@@ -840,14 +867,13 @@ impl Ui {
                 for w in pts.windows(2) {
                     l(w[0].0, w[0].1, w[1].0, w[1].1, acc);
                 }
-                self.circle(cx - 7.0 * u, cy + 4.0 * u, 1.3 * u, c);
             }
-            Icon::Full => {
+            Icon::Fixed => {
                 for (sx, sy) in [(-1.0, -1.0), (1.0, -1.0), (-1.0, 1.0), (1.0, 1.0)] {
                     l(sx * 7.0, sy * 7.0, sx * 7.0, sy * 3.5, c);
                     l(sx * 7.0, sy * 7.0, sx * 3.5, sy * 7.0, c);
                 }
-                r(-3.0, -2.5, 6.0, 5.0, acc);
+                r(-3.0, -2.5, 6.0, 5.0, c);
             }
             Icon::Scroll => {
                 r(-6.0, -7.0, 12.0, 14.0, c);
@@ -855,11 +881,10 @@ impl Ui {
                 l(0.0, 4.0, -2.5, 1.5, acc);
                 l(0.0, 4.0, 2.5, 1.5, acc);
             }
-            Icon::Fixed => {
-                r(-7.0, -5.0, 14.0, 10.0, c);
-                l(-7.0, 8.0, 7.0, 8.0, acc);
-                l(-7.0, 6.5, -7.0, 9.5, acc);
-                l(7.0, 6.5, 7.0, 9.5, acc);
+            Icon::Full => {
+                r(-7.0, -7.0, 14.0, 10.0, c);
+                l(0.0, 3.0, 0.0, 6.0, c);
+                l(-3.5, 7.0, 3.5, 7.0, c);
             }
             Icon::Record => {
                 r(-7.0, -5.0, 14.0, 10.0, c);

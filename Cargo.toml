@@ -1,8 +1,8 @@
 [package]
-name = "zashcapture"
+name = "framely"
 version = "0.2.5"
 edition = "2021"
-description = "ZashCapture - screen capture, annotate and record for Windows and Linux"
+description = "Framely - screen capture, annotate and record for Windows and Linux"
 
 [dependencies]
 macroquad = { version = "0.4", default-features = false }

@@ -2100,7 +2100,7 @@ mod tests {
 
     #[test]
     fn save_to_writes_formats_and_clears_dirty() {
-        let dir = std::env::temp_dir().join(format!("zash-ed-test-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("framely-ed-test-{}", std::process::id()));
         let st = Settings::default();
         let mut e = ed(12, 9);
         e.apply_fx(None, |s| crate::fx::negative(s, None)).unwrap();

@@ -1,4 +1,4 @@
-//! Thin, safe-ish wrappers over the Win32 calls ZashCapture needs.
+//! Thin, safe-ish wrappers over the Win32 calls Framely needs.
 //! Every `unsafe` block is small and releases the handles it opens.
 
 use crate::img::Shot;
@@ -1130,13 +1130,13 @@ pub fn user_folder(sub: &str) -> PathBuf {
 }
 
 pub fn app_data_dir() -> PathBuf {
-    if let Some(p) = std::env::var_os("ZASHCAPTURE_HOME") {
+    if let Some(p) = std::env::var_os("FRAMELY_HOME") {
         return PathBuf::from(p);
     }
     std::env::var_os("APPDATA")
         .map(PathBuf::from)
         .unwrap_or_else(|| ".".into())
-        .join("ZashCapture")
+        .join("Framely")
 }
 
 // ---------------------------------------------------------------- status notice
@@ -1177,7 +1177,7 @@ impl Notice {
         unsafe {
             let inst =
                 windows_sys::Win32::System::LibraryLoader::GetModuleHandleW(std::ptr::null());
-            let name = wide("ZashNotice");
+            let name = wide("FramelyNotice");
             NOTICE_CLASS.call_once(|| {
                 let mut wc: WNDCLASSW = std::mem::zeroed();
                 wc.lpfnWndProc = Some(notice_proc);
@@ -1343,7 +1343,7 @@ pub fn play_capture_sound() {
 }
 
 const RUN_KEY: &str = "Software\\Microsoft\\Windows\\CurrentVersion\\Run";
-const RUN_VALUE: &str = "ZashCapture";
+const RUN_VALUE: &str = "Framely";
 
 /// Add/remove this executable from the per-user Windows start-up list.
 pub fn set_run_at_startup(enable: bool) -> Result<(), String> {
@@ -1476,7 +1476,7 @@ pub fn print_shot(s: &Shot, printer: &str) -> Result<(), String> {
         use windows_sys::Win32::Storage::Xps::{EndDoc, EndPage, StartDocW, StartPage, DOCINFOW};
         let mut doc: DOCINFOW = std::mem::zeroed();
         doc.cbSize = std::mem::size_of::<DOCINFOW>() as i32;
-        let name = wide("ZashCapture");
+        let name = wide("Framely");
         doc.lpszDocName = name.as_ptr();
         if StartDocW(dc, &doc) <= 0 {
             DeleteDC(dc);
@@ -1831,7 +1831,7 @@ impl Tray {
         let thread = std::thread::spawn(move || unsafe {
             let inst =
                 windows_sys::Win32::System::LibraryLoader::GetModuleHandleW(std::ptr::null());
-            let class = wide("ZashTray");
+            let class = wide("FramelyTray");
             let mut wc: WNDCLASSW = std::mem::zeroed();
             wc.lpfnWndProc = Some(tray_proc);
             wc.hInstance = inst;

@@ -1,4 +1,4 @@
-//! Persistent preferences, stored as JSON in %APPDATA%\ZashCapture\settings.json.
+//! Persistent preferences, stored as JSON in %APPDATA%\Framely\settings.json.
 
 use crate::img::Format;
 use serde::{Deserialize, Serialize};
@@ -214,11 +214,11 @@ impl Default for Settings {
             dest: Dest::Editor,
             also_clipboard: false,
             save_dir: crate::win::user_folder("Pictures")
-                .join("ZashCapture")
+                .join("Framely")
                 .to_string_lossy()
                 .into_owned(),
             video_dir: crate::win::user_folder("Videos")
-                .join("ZashCapture")
+                .join("Framely")
                 .to_string_lossy()
                 .into_owned(),
             format: Format::Png,
@@ -592,7 +592,7 @@ mod tests {
     #[test]
     fn concurrent_captures_never_replace_an_existing_file() {
         let dir = std::env::temp_dir().join(format!(
-            "zash-unique-{}-{}",
+            "framely-unique-{}-{}",
             std::process::id(),
             std::time::SystemTime::now()
                 .duration_since(std::time::UNIX_EPOCH)
@@ -657,7 +657,7 @@ mod tests {
     #[test]
     fn sequential_template_preserves_existing_capture() {
         let dir = std::env::temp_dir().join(format!(
-            "zash-template-{}-{}",
+            "framely-template-{}-{}",
             std::process::id(),
             std::time::SystemTime::now()
                 .duration_since(std::time::UNIX_EPOCH)

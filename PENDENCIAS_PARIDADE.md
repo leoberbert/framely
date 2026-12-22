@@ -1,13 +1,13 @@
-# Pendências de paridade: ZashCapture × FastStone 8.2
+# Pendências de paridade: Framely × FastStone 8.2
 
 Data do teste: 2026-12-01. Mesma máquina, os dois executáveis abertos lado a lado.
-Referências em `out/ref-*.png`; capturas do ZashCapture em `out/z-*.png`.
+Referências em `out/ref-*.png`; capturas do Framely em `out/z-*.png`.
 
 Legenda de status: **verificado** (executado e observado), **não verificado visualmente** (comportamento confirmado por janela/código, mas a captura de tela não mostra o conteúdo), **não executado** (não testado nesta sessão).
 
 ## Regressão de captura (2026-12-01)
 
-Instância isolada (`ZASHCAPTURE_HOME` temporário, destino Arquivo), acionada pela barra de ferramentas com cliques reais. Resultado conferido pela dimensão do arquivo gerado.
+Instância isolada (`FRAMELY_HOME` temporário, destino Arquivo), acionada pela barra de ferramentas com cliques reais. Resultado conferido pela dimensão do arquivo gerado.
 
 | Função | Resultado | Evidência |
 |---|---|---|
@@ -67,7 +67,7 @@ Atalhos do editor: ver linha 37. Ctrl+W não existe no código. Esc sem operaç�
 
 ## Gravador de tela
 
-| Item | FastStone (referência) | ZashCapture | Status |
+| Item | FastStone (referência) | Framely | Status |
 |---|---|---|---|
 | Áudio do microfone | ligado | desligado por padrão | verificado (`z-rec-open.png`) |
 | Qualidade | "Good" (texto) | 75 % (numérico, +/-) | verificado (`z-rec-opts.png`) |
@@ -89,10 +89,10 @@ Gravação de tela cheia: após cerca de 80 s o AVI chegou a 451 MB (MJPEG, 1920
 
 | Ferramenta | Abertura | Comportamento | Diferença de aparência | Status |
 |---|---|---|---|---|
-| Lupa | Engrenagem › Lupa de tela (3 Down) | Janela de tela cheia `ZashMagnifier` (0,0 1920×1080), zoom padrão 2.0, segue o cursor | Captura BitBlt sai preta; comparação com `ref-magnifier.png` impossível | Abertura e fechamento verificados; visual não verificado |
+| Lupa | Engrenagem › Lupa de tela (3 Down) | Janela de tela cheia `FramelyMagnifier` (0,0 1920×1080), zoom padrão 2.0, segue o cursor | Captura BitBlt sai preta; comparação com `ref-magnifier.png` impossível | Abertura e fechamento verificados; visual não verificado |
 | Conta-gotas | Engrenagem › Conta-gotas (4 Down) | Lupa com `RGB(r,g,b) #HEX` no painel; clique abre diálogo "Seletor de Cor da Tela" com RGB, Dec, Hex, Copiar, Selecionar outra cor, Fechar | Painel legível em `z-tool-picker.png`; referência FastStone do conta-gotas não existe em `out/` (`ref-picker2.png` é JSON do autoteste; `ref-picker.png` é recorte do YouTube) | Painel e diálogo verificados; formato contra FastStone não comparado |
 | Mira | Engrenagem › Mira de tela (5 Down) | Três janelas: linha horizontal, linha vertical e painel "Mira" (1676,748 244×284); linhas seguem o cursor | Linhas e painel não aparecem na captura BitBlt (janelas em camada) | Seguimento verificado por `GetCursorPos` (cursor 1919,320 = linhas em y=320 e x=1919); visual não verificado; painel comparado a `ref-crosshair-panel.png` não |
-| Régua | Engrenagem › Régua de tela (6 Down) | Janela 500×100 em 710,490 com "W=500 px" e botões | Zash: tema escuro, escala 0–450 visível, 7 ícones. FastStone: fundo branco, escala 50–500, ícones de orientação, recorte, diagonal, asterisco, traço, X e alças nas extremidades | Abertura, medida e fechamento verificados; diferenças de tema, escala e ícones observadas; ações dos ícones não executadas |
+| Régua | Engrenagem › Régua de tela (6 Down) | Janela 500×100 em 710,490 com "W=500 px" e botões | Framely: tema escuro, escala 0–450 visível, 7 ícones. FastStone: fundo branco, escala 50–500, ícones de orientação, recorte, diagonal, asterisco, traço, X e alças nas extremidades | Abertura, medida e fechamento verificados; diferenças de tema, escala e ícones observadas; ações dos ícones não executadas |
 
 Observação sobre o conta-gotas: a leitura de 12,12,12 (`#0C0C0C`) coincide com o fundo do terminal sob o cursor, mas a posição real do cursor no momento da leitura não foi medida. Precisão pixel a pixel: não comprovada.
 
@@ -100,10 +100,10 @@ Observação sobre fechamento: lupa, conta-gotas, mira e régua leem Esc por est
 
 Configuração das ferramentas: lupa, conta-gotas, mira e régua não abrem tela de configuração própria. A referência usa padrões próprios. Não verificado se a referência oferece tela de configuração para cada uma.
 
-## Problemas observados no ZashCapture
+## Problemas observados no Framely
 
-1. **Editor aberto sem ação confirmada.** Em duas sequências de teste com clique na engrenagem (1427,58) e teclas Down/Enter, a janela `Captura — ZashCapture Editor` (0,0 1296×799) apareceu no lugar da barra. Na primeira vez, a barra voltou em 802,26 em vez de 1100,20. Na segunda, a barra voltou em 1100,20. Causa não determinada. Hipótese a verificar: Enter com foco numa barra de ferramentas aciona botão (por exemplo "Abrir"); ou o clique não abriu o menu e as teclas foram para a barra.
-2. **Barra em 802,26 (uma vez).** O ZashCapture usa uma única janela para barra e editor. Após o ciclo editor → barra (fechar editor, ocultar na bandeja, reexibir), a posição salva pode mudar. Não reproduzido nas execuções seguintes.
+1. **Editor aberto sem ação confirmada.** Em duas sequências de teste com clique na engrenagem (1427,58) e teclas Down/Enter, a janela `Captura — Framely Editor` (0,0 1296×799) apareceu no lugar da barra. Na primeira vez, a barra voltou em 802,26 em vez de 1100,20. Na segunda, a barra voltou em 1100,20. Causa não determinada. Hipótese a verificar: Enter com foco numa barra de ferramentas aciona botão (por exemplo "Abrir"); ou o clique não abriu o menu e as teclas foram para a barra.
+2. **Barra em 802,26 (uma vez).** O Framely usa uma única janela para barra e editor. Após o ciclo editor → barra (fechar editor, ocultar na bandeja, reexibir), a posição salva pode mudar. Não reproduzido nas execuções seguintes.
 3. **Clique no overlay do conta-gotas abre diálogo de cor.** Comportamento esperado de conta-gotas, registrado como observação.
 4. **Aba do editor continua com " *" depois de Salvar pelo diálogo.** O arquivo é gravado corretamente e `save_to` (`app/src/editor.rs`) limpa `dirty`, mas aba e título mostram " *" após o salvamento (observado em duas gravações). Causa não identificada. A pilha de desfazer não tem entrada extra, então não há traço gravado no clique.
 5. **Clique em outro menu do editor fecha o aberto sem abrir o novo.** Nesta rodada, clique normal abriu Arquivo e Exibir e mantiveram o dropdown aberto. Clicar em Exibir com Arquivo aberto só fechou Arquivo. Causa não determinada. A suspeita de "popup só com botão pressionado" da rodada anterior não se repetiu.

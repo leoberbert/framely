@@ -755,7 +755,7 @@ mod tests {
     use crate::avi::{inspect, inspect_full};
 
     fn tmp(name: &str) -> PathBuf {
-        let d = std::env::temp_dir().join(format!("zash-rec-{}-{name}", std::process::id()));
+        let d = std::env::temp_dir().join(format!("framely-rec-{}-{name}", std::process::id()));
         let _ = std::fs::remove_dir_all(&d);
         std::fs::create_dir_all(&d).unwrap();
         d

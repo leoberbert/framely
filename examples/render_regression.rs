@@ -4,7 +4,7 @@ use macroquad::prelude::*;
 
 fn conf() -> Conf {
     Conf {
-        window_title: "ZashCapture: regressão de cores".into(),
+        window_title: "Framely: regressão de cores".into(),
         window_width: 640,
         window_height: 240,
         window_resizable: false,

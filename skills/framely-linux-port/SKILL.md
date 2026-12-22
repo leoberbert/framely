@@ -1,15 +1,15 @@
 ---
-name: zashcapture-linux-port
-description: Port ZashCapture (Rust + Macroquad screen capture/annotate/record utility, today Windows-only) to Linux. Use when asked to build, run, or create the Linux version, or to make any module of this repo compile on non-Windows targets.
+name: framely-linux-port
+description: Port Framely (Rust + Macroquad screen capture/annotate/record utility, today Windows-only) to Linux. Use when asked to build, run, or create the Linux version, or to make any module of this repo compile on non-Windows targets.
 ---
 
-# ZashCapture → Linux
+# Framely → Linux
 
 Read this whole file before touching code. Then read `AGENTS.md`, `ARCHITECTURE.md`, `FEATURE_PARITY.md`, `ROADMAP.md`, `CONTRIBUTING.md` (Portuguese; project rules live there).
 
 ## What the project is
 
-ZashCapture is an independent Rust rebuild of a Windows screen-capture utility (reference: FastStone Capture 8.2, observed only through its behavior). Never copy code, icons, brand or assets from the reference. Icons are drawn by the app itself (`src/ui.rs::Icon`, `src/editor_icons.rs`).
+Framely is an independent Rust rebuild of a Windows screen-capture utility (reference: FastStone Capture 8.2, observed only through its behavior). Never copy code, icons, brand or assets from the reference. Icons are drawn by the app itself (`src/ui.rs::Icon`, `src/editor_icons.rs`).
 
 - Toolkit: **Macroquad 0.4** (immediate-mode UI written by hand in `src/ui.rs`). Do **not** replace it with egui/eframe/GTK/Qt without demonstrated need (`AGENTS.md`).
 - Deps: `macroquad` (default-features = false), `image` 0.25 (png/jpeg/bmp/gif/tiff), `serde`, `serde_json`; `windows-sys` only under `[target.'cfg(windows)'.dependencies]`.
@@ -34,7 +34,7 @@ Done: `src/win_linux.rs` mirrors `win.rs` (selected in `main.rs` by `cfg`), the 
 | Input | `key_down, left_button_down, cursor_pos, set_cursor_pos, wheel` | XQueryPointer/XTest or `uinput`; scroll capture needs synthetic wheel events (XTest on X11; not possible on plain Wayland) |
 | Global hotkeys | `parse_hotkey, format_hotkey, vk_from_name, vk_name, poll_hotkey` (RegisterHotKey) | X11: `XGrabKey`. Wayland: `org.freedesktop.portal.GlobalShortcuts`. Key-name parsing/formatting is pure logic: keep tests, swap the VK table for X keysyms |
 | Clipboard | `clipboard_set_image, clipboard_get_image, clipboard_has_image, clipboard_set_text` | X11 selections / `wl-clipboard` (`wl-copy -t image/png`); image MIME `image/png` |
-| Files / shell | `open_with_shell, user_folder, app_data_dir, play_capture_sound, set_run_at_startup` | `xdg-open`; XDG dirs (`$XDG_CONFIG_HOME/zashcapture`, `$XDG_PICTURES_DIR`); autostart = `~/.config/autostart/*.desktop`; sound via `canberra-gtk-play` or skip |
+| Files / shell | `open_with_shell, user_folder, app_data_dir, play_capture_sound, set_run_at_startup` | `xdg-open`; XDG dirs (`$XDG_CONFIG_HOME/framely`, `$XDG_PICTURES_DIR`); autostart = `~/.config/autostart/*.desktop`; sound via `canberra-gtk-play` or skip |
 | Printing | `printers, default_printer, print_shot` | CUPS (`lpstat -a`, `lp`) |
 | Text rendering for masks | `render_text` (GDI) | Use Macroquad font rendering (already used by `editor_dialogs::render_mask`) |
 | Tray, native popup menus, native file dialogs, accessibility hooks | in `win.rs`/`modal.rs`/`main.rs` | Tray: StatusNotifierItem (`ksni`/`tray-icon`). Menus: Macroquad-drawn (`modal.rs` already can). File dialogs: `rfd` crate or `xdg-desktop-portal` FileChooser |
@@ -54,7 +54,7 @@ Done: `src/win_linux.rs` mirrors `win.rs` (selected in `main.rs` by `cfg`), the 
 ### Hard-coded Windows assumptions to fix
 
 - Fonts: `ui::load_system_font` reads `C:\Windows\Fonts\segoeui.ttf|arial.ttf|tahoma.ttf`; `textstyle.rs` (`FONT_DIR`, `FAMILIES` table, `installed()`) maps families to Windows `.ttf` file names. On Linux enumerate with `fc-list`/fontconfig (`fc-match "Arial"`), fall back to DejaVu Sans / Liberation (metric-compatible with Arial/Times/Courier). Do not bundle proprietary fonts; fonts shipped with the app must be freely licensed. Keep the family names shown in the text-style panel stable where an equivalent exists.
-- Settings path: `win::app_data_dir()` → `%APPDATA%\ZashCapture\settings.json`. Linux: `$XDG_CONFIG_HOME/zashcapture/settings.json`. Add a migration-free default (do not read Windows paths).
+- Settings path: `win::app_data_dir()` → `%APPDATA%\Framely\settings.json`. Linux: `$XDG_CONFIG_HOME/framely/settings.json`. Add a migration-free default (do not read Windows paths).
 - Window sizes include `chrome::TITLE_H`; the editor opens 1280x(760+title).
 - Shortcuts in menus are shown as text (`Ctrl+...`); modifiers map 1:1 (`CTRL/SHIFT/ALT` in `editor_menus.rs`). Win key has no equivalent: pick Super or drop.
 - Destination handlers in `output.rs` (Word/Excel/PowerPoint/FTP/e-mail were already removed; only Editor, Clipboard, File auto-save, Printer, File dialog remain).
@@ -72,7 +72,7 @@ Rule from `AGENTS.md`: do not claim parity by visual presence only; no fake butt
 ## Packaging
 
 - Target triple `x86_64-unknown-linux-gnu`; also consider `aarch64`. Macroquad on Linux needs system libs at build/run time: X11 (`libx11`, `libxi`, `libxcursor`), OpenGL (`libgl`, `libegl`), ALSA headers only if audio crate is added. Verify with a clean container before listing the real package names.
-- Provide a `.desktop` file and icon (draw/generate your own, no reference assets), AppImage or `.deb` as the user prefers. Binary name: `zashcapture`.
+- Provide a `.desktop` file and icon (draw/generate your own, no reference assets), AppImage or `.deb` as the user prefers. Binary name: `framely`.
 - `[profile.release]` already uses thin LTO + strip.
 
 ## Suggested work order

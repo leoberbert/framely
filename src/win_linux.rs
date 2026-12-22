@@ -172,13 +172,13 @@ pub fn user_folder(sub: &str) -> PathBuf {
 }
 
 pub fn app_data_dir() -> PathBuf {
-    if let Some(p) = std::env::var_os("ZASHCAPTURE_HOME") {
+    if let Some(p) = std::env::var_os("FRAMELY_HOME") {
         return PathBuf::from(p);
     }
     std::env::var_os("XDG_CONFIG_HOME")
         .map(PathBuf::from)
         .unwrap_or_else(|| home().join(".config"))
-        .join("zashcapture")
+        .join("framely")
 }
 
 pub fn open_with_shell(_verb: &str, path: &str) -> bool {
@@ -353,7 +353,7 @@ fn pid_of(win: u32) -> Option<u32> {
 }
 
 /// Window class miniquad is told to use (`window_conf` in main.rs); miniquad sets no `_NET_WM_PID`.
-pub const WM_CLASS: &str = "zashcapture";
+pub const WM_CLASS: &str = "framely";
 
 fn has_our_class(win: u32) -> bool {
     x().and_then(|x| {
@@ -927,7 +927,7 @@ fn run_capture(cmd: &mut Command) -> Option<Vec<u8>> {
 
 /// Whole-screen picture on a Wayland session, from whichever screenshot service is present.
 fn wayland_screenshot(with_cursor: bool) -> Result<Shot, String> {
-    let tmp = std::env::temp_dir().join(format!("zashcapture-{}.png", std::process::id()));
+    let tmp = std::env::temp_dir().join(format!("framely-{}.png", std::process::id()));
     let tmp_s = tmp.to_string_lossy().into_owned();
     let read_file = |path: &str| -> Option<Shot> {
         let bytes = std::fs::read(path).ok()?;
@@ -1117,7 +1117,7 @@ fn picked_niri_id(data: &[u8], own_pid: u32) -> Result<Option<u64>, String> {
             .as_deref()
             .is_some_and(|id| id.eq_ignore_ascii_case(WM_CLASS))
     {
-        return Err("Selecione uma janela diferente do ZashCapture".into());
+        return Err("Selecione uma janela diferente do Framely".into());
     }
     Ok(Some(window.id))
 }
@@ -1206,7 +1206,7 @@ fn start_focus_tracker() {
 
 /// niri renders the window itself (no screen grab, so it also works when it is off-screen).
 fn niri_window_shot(id: u64, with_cursor: bool) -> Result<Shot, String> {
-    let path = std::env::temp_dir().join(format!("zashcapture-window-{}.png", std::process::id()));
+    let path = std::env::temp_dir().join(format!("framely-window-{}.png", std::process::id()));
     let _ = std::fs::remove_file(&path);
     let ok = Command::new("niri")
         .args([
@@ -1363,7 +1363,7 @@ mod niri_window_tests {
     #[test]
     fn picker_rejects_own_windows_and_invalid_targets() {
         for data in [
-            br#"{"id":1,"app_id":"ZashCapture","pid":null}"#.as_slice(),
+            br#"{"id":1,"app_id":"Framely","pid":null}"#.as_slice(),
             br#"{"id":2,"app_id":null,"pid":42}"#.as_slice(),
             br#"{"title":"No id"}"#.as_slice(),
             br#"{"id":-1}"#.as_slice(),
@@ -1973,7 +1973,7 @@ fn autostart_file() -> PathBuf {
     std::env::var_os("XDG_CONFIG_HOME")
         .map(PathBuf::from)
         .unwrap_or_else(|| home().join(".config"))
-        .join("autostart/zashcapture.desktop")
+        .join("autostart/framely.desktop")
 }
 
 /// Start with the desktop session: an XDG autostart entry for this executable.
@@ -1991,7 +1991,7 @@ pub fn set_run_at_startup(enable: bool) -> Result<(), String> {
         .replace('\\', "\\\\")
         .replace(' ', "\\ ");
     let entry = format!(
-        "[Desktop Entry]\nType=Application\nName=ZashCapture\nExec={exe} --minimized\nTerminal=false\nX-GNOME-Autostart-enabled=true\n"
+        "[Desktop Entry]\nType=Application\nName=Framely\nExec={exe} --minimized\nTerminal=false\nX-GNOME-Autostart-enabled=true\n"
     );
     if let Some(dir) = path.parent() {
         std::fs::create_dir_all(dir).map_err(|e| e.to_string())?;
@@ -2025,7 +2025,7 @@ pub fn default_printer() -> Option<String> {
 /// Print a picture on the named printer (no dialog) through `lp`.
 pub fn print_shot(s: &Shot, printer: &str) -> Result<(), String> {
     let png = crate::img::encode(s, crate::img::Format::Png, 90)?;
-    let path = std::env::temp_dir().join(format!("zashcapture-print-{}.png", std::process::id()));
+    let path = std::env::temp_dir().join(format!("framely-print-{}.png", std::process::id()));
     std::fs::write(&path, png).map_err(|e| e.to_string())?;
     let st = Command::new("lp")
         .args(["-d", printer])
@@ -2246,7 +2246,7 @@ pub enum TrayEvent {
 }
 
 /// The application icon as RGBA, `n` x `n`: a dark rounded square with the toolbar mark, a peak
-/// with a green and a red slope. Same drawing as `packaging/icons/.../zashcapture.svg`.
+/// with a green and a red slope. Same drawing as `packaging/icons/.../framely.svg`.
 pub fn app_icon_rgba(n: usize) -> Vec<u8> {
     // distance from p to the segment a-b
     fn dist(p: (f32, f32), a: (f32, f32), b: (f32, f32)) -> f32 {
@@ -2369,7 +2369,7 @@ impl Sni {
 
 impl ksni::Tray for Sni {
     fn id(&self) -> String {
-        "zashcapture".into()
+        "framely".into()
     }
     fn title(&self) -> String {
         self.tip.clone()

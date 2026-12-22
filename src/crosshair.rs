@@ -22,8 +22,8 @@ use windows_sys::Win32::UI::WindowsAndMessaging::*;
 
 type Rect4 = (i32, i32, i32, i32); // x, y, w, h
 
-const CLASS_LINE: &str = "ZashCrossLine";
-const CLASS_PANEL: &str = "ZashCrossPanel";
+const CLASS_LINE: &str = "FramelyCrossLine";
+const CLASS_PANEL: &str = "FramelyCrossPanel";
 
 // Panel layout (pixels).
 const BORDER: i32 = 2;
@@ -286,7 +286,7 @@ pub fn start(mut cfg: CrosshairConfig) -> Result<CrosshairHandle, String> {
     let (tx, rx) = mpsc::channel();
     let s2 = stop.clone();
     let join = std::thread::Builder::new()
-        .name("zash-crosshair".into())
+        .name("framely-crosshair".into())
         .spawn(move || run(cfg, s2, tx))
         .map_err(|e| format!("Não foi possível iniciar a mira: {e}"))?;
     let handle = CrosshairHandle {

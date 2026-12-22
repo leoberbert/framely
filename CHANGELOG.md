@@ -1,5 +1,11 @@
 # Changelog
 
+## Em desenvolvimento
+
+- Projeto renomeado de ZashCapture para **Framely**: binário `framely`, configuração em `~/.config/framely`, identificador de janela/`app-id` `framely`, atalho `framely.desktop`, AppImage `Framely-<versão>-x86_64.AppImage`, variáveis `FRAMELY_*` e repositório `leoberbert/framely`. As entradas abaixo mantêm o nome antigo das versões já publicadas.
+- Visual "Graphite Emerald": superfícies em grafite neutro (#101216, #1B1E24, #20242B) e verde-esmeralda (#34D399) apenas em elementos interativos, ferramentas selecionadas e ações principais; o tema claro usa o mesmo tom neutro.
+- Barra flutuante redesenhada: maior (476×78), logo em esmeralda, ícones em blocos de 40 px e destaque esmeralda na última captura usada. Ordem: abrir, janela, objeto, retângulo, mão livre, tamanho fixo, rolagem, tela cheia, gravação, saída e configurações.
+
 ## 0.2.5
 
 - No Niri, a captura de janela translúcida sai com o fundo visível (sem quadriculado) quando a janela está inteira na tela; coberta ou fora dela, mantém a transparência.

@@ -15,8 +15,8 @@ A cada push na `main` e em pull requests:
 Manual: **Actions → Release → Run workflow**, informando a tag (ex.: `v0.2.0`) e, se quiser, marcando como pré-lançamento.
 
 1. `validate`: a tag deve ser `vX.Y.Z` e igual à `version` do `Cargo.toml`; a tag não pode existir.
-2. `linux`: testes, regressão gráfica, build e `ZashCapture-<versão>-x86_64.AppImage`, com verificação da integração do desktop e autoteste do pacote (Ubuntu 22.04).
-3. `windows`: build `x86_64-pc-windows-msvc` e `ZashCapture-<versão>-windows-x64-portable.zip` com `ZashCapture.exe`, `ZashCapture-portatil.cmd` (preferências na pasta `dados`), `LICENSE`, `README.md` e `CREDITS.md`.
+2. `linux`: testes, regressão gráfica, build e `Framely-<versão>-x86_64.AppImage`, com verificação da integração do desktop e autoteste do pacote (Ubuntu 22.04).
+3. `windows`: build `x86_64-pc-windows-msvc` e `Framely-<versão>-windows-x64-portable.zip` com `Framely.exe`, `Framely-portatil.cmd` (preferências na pasta `dados`), `LICENSE`, `README.md` e `CREDITS.md`.
 4. `publish`: confere os checksums, cria a tag e a GitHub Release com os dois arquivos e o `SHA256SUMS.txt`, com notas geradas dos commits. Só publica depois que ambos os pacotes passaram.
 
 Para lançar: suba a `version` no `Cargo.toml`, faça o commit na `main`, espere o CI e rode o workflow.
