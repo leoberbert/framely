@@ -21,6 +21,10 @@
 
 ---
 
+<p align="center">
+  <img src="docs/images/barra.png" alt="Barra inicial do Framely" width="820">
+</p>
+
 Uma barra compacta com tudo o que se espera de uma ferramenta de captura: escolha janela, região ou tela inteira, anote no editor e envie para onde quiser (editor, área de transferência, arquivo ou impressora).
 
 Framely foi reconstruído de forma independente a partir de evidências funcionais do FastStone Capture 8.2. Nenhum arquivo visual, marca ou código do aplicativo de referência foi incorporado.
