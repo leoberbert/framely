@@ -9,7 +9,7 @@
 
 [![CI](https://github.com/leoberbert/framely/actions/workflows/ci.yml/badge.svg)](https://github.com/leoberbert/framely/actions/workflows/ci.yml)
 [![Release](https://img.shields.io/github/v/release/leoberbert/framely?label=Release&color=34D399&labelColor=11151D)](https://github.com/leoberbert/framely/releases/latest)
-[![AUR](https://img.shields.io/aur/version/framely?label=AUR&color=34D399&labelColor=11151D&logo=archlinux&logoColor=white)](https://aur.archlinux.org/packages/framely)
+[![AUR](https://img.shields.io/aur/version/framely?cacheSeconds=3600&label=AUR&color=34D399&labelColor=11151D&logo=archlinux&logoColor=white)](https://aur.archlinux.org/packages/framely)
 ![Rust](https://img.shields.io/badge/Rust-Macroquad-DEA584?logo=rust&logoColor=white&labelColor=11151D)
 ![Linux](https://img.shields.io/badge/Linux-X11%20%7C%20Wayland-A4AFBF?logo=linux&logoColor=white&labelColor=11151D)
 ![Windows](https://img.shields.io/badge/Windows-10%2B-A4AFBF?logo=windows&logoColor=white&labelColor=11151D)
