@@ -78,6 +78,7 @@ pub struct Modal<T> {
 
 enum Body {
     Message { text: String, confirm: bool },
+    About,
     Files(Files),
     Printers(Printers),
     Menu(Menu),
@@ -162,6 +163,11 @@ impl<T> Modal<T> {
                 confirm,
             },
         )
+    }
+
+    /// "About" card: identity, version, links to the project and the author's site.
+    pub fn about(tag: T) -> Self {
+        Self::new(tag, "Sobre o Framely", Body::About)
     }
 
     pub fn files(tag: T, req: FileReq) -> Self {
@@ -254,6 +260,7 @@ impl<T> Modal<T> {
     pub fn size(&self, ui: &Ui) -> Vec2 {
         match &self.body {
             Body::Message { text, .. } => message_size(ui, text),
+            Body::About => vec2(ABOUT_W, TITLE_H + ABOUT_BODY_H),
             Body::Files(_) => vec2(FILES_W, FILES_H),
             Body::Printers(p) => vec2(
                 PRINT_W,
@@ -295,6 +302,7 @@ impl<T> Modal<T> {
         }
         match &mut self.body {
             Body::Message { text, confirm } => draw_message(ui, text, *confirm, (x, y, w, h), esc),
+            Body::About => draw_about(ui, (x, y, w), esc),
             Body::Files(f) => f.draw(ui, (x, y, w, h), esc),
             Body::Printers(p) => draw_printers(ui, p, (x, y, w, h), esc),
             Body::Menu(_) => None,
@@ -343,6 +351,121 @@ fn draw_message(
         if ok || enter || esc {
             return Some(Answer::Ok);
         }
+    }
+    None
+}
+
+// ------------------------------------------------------------------ about
+
+const ABOUT_W: f32 = 560.0;
+const ABOUT_BODY_H: f32 = 384.0;
+const PROJECT_URL: &str = "https://github.com/leoberbert/framely";
+const AUTHOR_URL: &str = "https://www.leoberbert.dev";
+
+fn draw_about(ui: &mut Ui, (x, y, w): (f32, f32, f32), esc: bool) -> Option<Answer> {
+    let t = ui.theme;
+    let cx = x + w / 2.0;
+    let y0 = y + TITLE_H;
+
+    // the application icon (packaging/icons/.../framely.svg), drawn on its 24-unit grid
+    let tile = 60.0;
+    let u = tile / 24.0;
+    let (ox, oy) = (cx - tile / 2.0, y0 + 20.0);
+    ui.round_rect(
+        ox,
+        oy,
+        tile,
+        tile,
+        5.0 * u,
+        Color::from_rgba(20, 26, 38, 255),
+    );
+    let stroke = 3.2 * u;
+    for (a, b, col) in [
+        ((4.5, 18.5), (12.0, 5.5), Color::from_rgba(10, 177, 94, 255)),
+        (
+            (12.0, 5.5),
+            (19.5, 18.5),
+            Color::from_rgba(238, 45, 64, 255),
+        ),
+    ] {
+        let (ax, ay, bx, by) = (ox + a.0 * u, oy + a.1 * u, ox + b.0 * u, oy + b.1 * u);
+        ui.line(ax, ay, bx, by, stroke, col);
+        ui.circle(ax, ay, stroke / 2.0, col);
+        ui.circle(bx, by, stroke / 2.0, col);
+    }
+
+    ui.text_c("Framely", cx, y0 + 100.0, 21.0, t.text);
+    let version = format!("Versão {}", env!("CARGO_PKG_VERSION"));
+    ui.text_c(&version, cx, y0 + 125.0, 12.5, t.dim);
+    ui.text_c(
+        "Capture. Edite. Compartilhe.",
+        cx,
+        y0 + 151.0,
+        14.0,
+        t.accent,
+    );
+    ui.text_c(
+        "Uma ferramenta completa de captura, edição, anotação e gravação de tela,",
+        cx,
+        y0 + 182.0,
+        13.5,
+        t.text,
+    );
+    ui.text_c(
+        "desenvolvida para tornar seu dia a dia mais simples e produtivo.",
+        cx,
+        y0 + 203.0,
+        13.5,
+        t.text,
+    );
+
+    for (i, (label, url)) in [("Projeto", PROJECT_URL), ("Site", AUTHOR_URL)]
+        .into_iter()
+        .enumerate()
+    {
+        let shown = url.trim_start_matches("https://");
+        let ly = y0 + 236.0 + 22.0 * i as f32;
+        let lw = ui.text_width(label, 13.0) + 8.0;
+        let uw = ui.text_width(shown, 13.0);
+        let left = cx - (lw + uw) / 2.0;
+        ui.text(label, left, ly, 13.0, t.dim);
+        let ux = left + lw;
+        let hov = ui.hovered(ux, ly - 9.0, uw, 18.0);
+        ui.text(shown, ux, ly, 13.0, t.accent);
+        if hov {
+            ui.line(ux, ly + 8.0, ux + uw, ly + 8.0, 1.0, t.accent);
+            if ui.pressed {
+                crate::win::open_with_shell("open", url);
+            }
+        }
+    }
+
+    ui.line(
+        x + PAD + 6.0,
+        y0 + 282.0,
+        x + w - PAD - 6.0,
+        y0 + 282.0,
+        1.0,
+        t.border,
+    );
+    ui.text_c(
+        "Desenvolvido por Leonardo Berbert",
+        cx,
+        y0 + 302.0,
+        12.5,
+        t.dim,
+    );
+    ui.text_c("© 2026 Framely", cx, y0 + 322.0, 11.5, t.dim);
+    let close = ui.button(
+        cx - BTN_W / 2.0,
+        y0 + 338.0,
+        BTN_W,
+        BTN_H + 2.0,
+        "Fechar",
+        true,
+    );
+    if close || esc || enter_pressed() {
+        return Some(Answer::Ok);
     }
     None
 }

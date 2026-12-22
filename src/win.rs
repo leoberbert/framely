@@ -1107,6 +1107,17 @@ fn dib_to_shot(d: &[u8]) -> Option<Shot> {
 
 use windows_sys::Win32::UI::Shell::ShellExecuteW;
 
+/// A program of the user's session (same surface as the Linux layer, where the Flatpak runs
+/// these on the host).
+pub(crate) fn host_command(program: impl AsRef<std::ffi::OsStr>) -> std::process::Command {
+    std::process::Command::new(program)
+}
+
+/// Folder for files handed to other programs.
+pub(crate) fn exchange_dir() -> PathBuf {
+    std::env::temp_dir()
+}
+
 pub fn open_with_shell(verb: &str, path: &str) -> bool {
     unsafe {
         let r = ShellExecuteW(

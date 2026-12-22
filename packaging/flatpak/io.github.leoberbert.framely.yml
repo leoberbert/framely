@@ -1,0 +1,50 @@
+app-id: io.github.leoberbert.framely
+runtime: org.freedesktop.Platform
+runtime-version: '26.08'
+sdk: org.freedesktop.Sdk
+sdk-extensions:
+  - org.freedesktop.Sdk.Extension.rust-stable
+command: framely
+
+# O Framely desenha por X11 (XWayland em sessões Wayland) com OpenGL. Captura no Wayland,
+# seletor de janelas do niri, área de transferência, impressão e som da captura usam as
+# ferramentas da sessão, que não existem no sandbox: rodam no host por `flatpak-spawn --host`
+# (org.freedesktop.Flatpak). Essa permissão anula o isolamento; docs/FLATPAK.md explica.
+finish-args:
+  - --socket=x11
+  - --share=ipc
+  - --device=dri
+  # Só para reconhecer a sessão Wayland; a janela é X11.
+  - --socket=wayland
+  # Microfone do gravador (parecord e pactl vêm no runtime).
+  - --socket=pulseaudio
+  # Salvar e abrir imagens na pasta pessoal; atalho de início com a sessão (~/.config/autostart).
+  - --filesystem=home
+  - --talk-name=org.freedesktop.Flatpak
+  # Ícone da bandeja (StatusNotifierItem) e "mostrar na pasta".
+  - --talk-name=org.kde.StatusNotifierWatcher
+  - --own-name=org.kde.*
+  - --talk-name=org.freedesktop.FileManager1
+
+build-options:
+  append-path: /usr/lib/sdk/rust-stable/bin
+  env:
+    CARGO_HOME: /run/build/framely/cargo
+
+modules:
+  - name: framely
+    buildsystem: simple
+    build-commands:
+      - cargo --offline fetch --manifest-path Cargo.toml --locked
+      - cargo --offline build --release --locked
+      - install -Dm755 target/release/framely -t /app/bin
+      - install -Dm644 packaging/flatpak/io.github.leoberbert.framely.metainfo.xml -t /app/share/metainfo
+      - install -Dm644 packaging/flatpak/io.github.leoberbert.framely.desktop -t /app/share/applications
+      - for s in 512 256 128 64 48 32 16; do install -Dm644 packaging/icons/hicolor/${s}x${s}/apps/framely.png /app/share/icons/hicolor/${s}x${s}/apps/io.github.leoberbert.framely.png; done
+      - install -Dm644 packaging/icons/hicolor/scalable/apps/framely.svg /app/share/icons/hicolor/scalable/apps/io.github.leoberbert.framely.svg
+      - install -Dm644 LICENSE -t /app/share/licenses/io.github.leoberbert.framely
+    sources:
+      - type: dir
+        path: ../..
+        skip: [target, .git, dist, .flatpak-builder, flatpak_app, repo]
+      - cargo-sources.json

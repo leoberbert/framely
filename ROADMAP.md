@@ -68,12 +68,12 @@
 - [ ] PipeWire e portal de screencast (gravador e captura rolável no Wayland); portal GlobalShortcuts.
 - [ ] Janela ativa em GNOME e KDE; teste em Hyprland, sway, X11 puro, HiDPI e vários monitores.
 - [x] Corrigir a perda de cores/texto preto na substituição de texturas OpenGL; regressão de pixels em `examples/render_regression.rs`.
-- [x] AppImage (Linux) e zip portátil (Windows) por workflow de release manual (`.github/workflows/release.yml`).
-- [ ] `.deb`, AUR, ícone embutido no `.exe` e assinatura do executável do Windows.
+- [x] AppImage, Flatpak (Linux) e zip portátil (Windows) publicados por tag (`.github/workflows/release.yml`); pacote AUR enviado em seguida (`.github/workflows/aur.yml`).
+- [ ] `.deb`/`.rpm`, Flathub (exigiria um Flatpak isolado), ícone embutido no `.exe` e assinatura do executável do Windows.
 
 ## 10. Distribuição
 
-- [x] Compilar e executar no Linux (X11/XWayland); `packaging/framely.desktop`. Faltam AppImage/.deb e ícone próprio.
+- [x] Compilar e executar no Linux (X11/XWayland); `packaging/framely.desktop`, ícone próprio, AppImage, Flatpak e AUR.
 - [ ] Gerar binário release assinado.
 - [ ] Criar instalador por usuário e desinstalação limpa.
 

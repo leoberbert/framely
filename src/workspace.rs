@@ -2081,13 +2081,7 @@ impl Workspace {
             Cmd::JoinImages => self.cmd_join_dialog(),
             Cmd::OpenSettings => return Some(WorkspaceExit::OpenSettings),
             Cmd::Help => self.open_message("Ajuda — atalhos do editor", &help_text()),
-            Cmd::About => self.open_message(
-                "Sobre o Framely",
-                &format!(
-                    "Framely {}\nCaptura de tela, edição e gravação.",
-                    env!("CARGO_PKG_VERSION")
-                ),
-            ),
+            Cmd::About => self.modal = Some(Modal::about(WsTag::Message)),
             // ---------------- toolbar only
             Cmd::SelShape(i) => {
                 self.ts.shape = match i {
@@ -2347,7 +2341,7 @@ impl Workspace {
         };
         let flat = e.flat(font);
         let result = crate::img::encode(&flat, crate::img::Format::Png, 90).and_then(|bytes| {
-            let path = std::env::temp_dir().join(format!(
+            let path = win::exchange_dir().join(format!(
                 "framely-{}.png",
                 std::time::SystemTime::now()
                     .duration_since(std::time::UNIX_EPOCH)
@@ -2355,7 +2349,7 @@ impl Workspace {
                     .unwrap_or(0)
             ));
             std::fs::write(&path, bytes).map_err(|e| e.to_string())?;
-            std::process::Command::new(&program)
+            win::host_command(&program)
                 .arg(&path)
                 .spawn()
                 .map(|_| ())

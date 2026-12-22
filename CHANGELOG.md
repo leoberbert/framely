@@ -2,12 +2,17 @@
 
 ## Em desenvolvimento
 
-- Projeto renomeado de ZashCapture para **Framely**: binário `framely`, configuração em `~/.config/framely`, identificador de janela/`app-id` `framely`, atalho `framely.desktop`, AppImage `Framely-<versão>-x86_64.AppImage`, variáveis `FRAMELY_*` e repositório `leoberbert/framely`. As entradas abaixo mantêm o nome antigo das versões já publicadas.
+## 0.3.0 - 2026-12-22
+
+Primeira versão publicada como Framely. As releases v0.2.0–v0.2.4 do ZashCapture foram removidas do GitHub; as seções abaixo desta mantêm o nome antigo.
+
+- Projeto renomeado de ZashCapture para **Framely**: binário `framely`, configuração em `~/.config/framely`, identificador de janela/`app-id` `framely`, atalho `framely.desktop`, AppImage `Framely-<versão>-x86_64.AppImage`, variáveis `FRAMELY_*` e repositório `leoberbert/framely`.
+- Novos pacotes: **AUR** (`yay -S framely`, compilado da tag com os testes) e **Flatpak** (`io.github.leoberbert.framely`). No Flatpak, captura no Wayland, seletor do niri, área de transferência, impressão e som rodam no host por `flatpak-spawn --host`; ver `docs/FLATPAK.md`.
+- Releases passam a ser criadas por tag `vX.Y.Z`: o workflow valida versão, changelog e metadados, gera AppImage, Flatpak e zip do Windows com `SHA256SUMS.txt` e usa esta seção como notas. O workflow `Publish AUR` envia o PKGBUILD em seguida.
+- Início com a sessão a partir do AppImage aponta para o arquivo `.AppImage`, não para o ponto de montagem temporário.
+- Janela Sobre redesenhada: marca, versão, descrição, links clicáveis para o projeto (github.com/leoberbert/framely) e para o site do autor (www.leoberbert.dev), e botão Fechar. Também abre pelo menu Ajuda do editor.
 - Visual "Graphite Emerald": superfícies em grafite neutro (#101216, #1B1E24, #20242B) e verde-esmeralda (#34D399) apenas em elementos interativos, ferramentas selecionadas e ações principais; o tema claro usa o mesmo tom neutro.
-- Barra flutuante redesenhada: maior (476×78), logo em esmeralda, ícones em blocos de 40 px e destaque esmeralda na última captura usada. Ordem: abrir, janela, objeto, retângulo, mão livre, tamanho fixo, rolagem, tela cheia, gravação, saída e configurações.
-
-## 0.2.5
-
+- Barra flutuante redesenhada: 410×66, logo em esmeralda, ícones em blocos de 34 px e destaque esmeralda na última captura usada. Ordem: abrir, janela, objeto, retângulo, mão livre, tamanho fixo, rolagem, tela cheia, gravação, saída e configurações.
 - No Niri, a captura de janela translúcida sai com o fundo visível (sem quadriculado) quando a janela está inteira na tela; coberta ou fora dela, mantém a transparência.
 - O menu de saída oferece **Capturar como aparece na tela…**, que abre a seleção retangular para preservar o fundo visível de janelas translúcidas.
 - No Wayland, os submenus da barra abrem na mesma coluna, sem o retângulo vazio ao lado. A barra é ocultada antes de congelar a tela para seleção.

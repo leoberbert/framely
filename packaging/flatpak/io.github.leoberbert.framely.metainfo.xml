@@ -1,0 +1,44 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<component type="desktop-application">
+  <id>io.github.leoberbert.framely</id>
+  <name>Framely</name>
+  <summary>Capture, annotate and record your screen</summary>
+  <summary xml:lang="pt-BR">Capture, anote e grave a tela</summary>
+  <metadata_license>CC0-1.0</metadata_license>
+  <project_license>MIT</project_license>
+  <developer id="io.github.leoberbert">
+    <name>Leonardo Berbert</name>
+  </developer>
+  <description>
+    <p>A compact capture toolbar with an image editor: full screen, window, region, freehand and fixed-size captures, annotations, pixelation, cropping, a magnifier, color picker, crosshair, ruler and a screen recorder.</p>
+    <p xml:lang="pt-BR">Uma barra de captura compacta com editor de imagens: tela inteira, janela, região, mão livre e tamanho fixo, anotações, pixelização, recorte, lupa, conta-gotas, mira, régua e gravador de tela.</p>
+    <p>The window is drawn through X11 (XWayland on Wayland). Screenshots on Wayland, the niri window picker, the clipboard and printing use the desktop's own tools, which run on the host. The interface is in Brazilian Portuguese.</p>
+    <p xml:lang="pt-BR">A janela usa X11 (XWayland no Wayland). Capturas no Wayland, o seletor de janelas do niri, a área de transferência e a impressão usam as ferramentas do próprio desktop, executadas no host. A interface está em português do Brasil.</p>
+  </description>
+  <launchable type="desktop-id">io.github.leoberbert.framely.desktop</launchable>
+  <icon type="stock">io.github.leoberbert.framely</icon>
+  <provides>
+    <binary>framely</binary>
+  </provides>
+  <url type="homepage">https://github.com/leoberbert/framely</url>
+  <url type="bugtracker">https://github.com/leoberbert/framely/issues</url>
+  <url type="vcs-browser">https://github.com/leoberbert/framely</url>
+  <categories>
+    <category>Graphics</category>
+    <category>Utility</category>
+  </categories>
+  <keywords>
+    <keyword>screenshot</keyword>
+    <keyword>capture</keyword>
+    <keyword>annotate</keyword>
+    <keyword>screen recorder</keyword>
+  </keywords>
+  <supports>
+    <control>pointing</control>
+    <control>keyboard</control>
+  </supports>
+  <content_rating type="oars-1.1"/>
+  <releases>
+    <release version="0.3.0" date="2026-12-22"/>
+  </releases>
+</component>

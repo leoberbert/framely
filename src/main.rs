@@ -47,10 +47,11 @@ use win::{MenuItem, TrayEvent};
 use workspace::{Workspace, WorkspaceExit, WorkspaceTool};
 
 /// Toolbar geometry (logical px): title row, then one row of square tool buttons.
-const BASE_W: i32 = 476; // nine capture buttons + Output + settings
-const BAR_H: i32 = 78;
-const TITLE_H: f32 = 28.0;
-const TOOL_W: f32 = 40.0;
+const BASE_W: i32 = 410; // nine capture buttons + Output + settings
+const BAR_H: i32 = 66;
+const TITLE_H: f32 = 24.0;
+const TOOL_W: f32 = 34.0;
+const OUT_W: f32 = 38.0;
 
 fn window_conf() -> Conf {
     Conf {
@@ -1135,14 +1136,9 @@ impl App {
             ID_JOIN => return self.run_editor_tool(WorkspaceTool::JoinImages),
             ID_SKIN_DARK => self.settings.dark_theme = true,
             ID_SKIN_LIGHT => self.settings.dark_theme = false,
-            ID_ABOUT => self.open_message(
-                "Sobre o Framely",
-                &format!(
-                    "Framely {}\nUtilitário de captura, anotação e gravação de tela.\nConstruído de forma independente; sem código ou arte do aplicativo de referência.",
-                    env!("CARGO_PKG_VERSION")
-                ),
-                ui,
-            ),
+            ID_ABOUT => {
+                return self.open_modal(Modal::about(AppTag::Message), None, ui);
+            }
             ID_EXIT => return self.quit_app(),
             ID_RESTORE => return self.toggle_visibility(),
             i if i > ID_ACTION => {
@@ -1193,8 +1189,8 @@ impl App {
         ui.line(1.0, TITLE_H, size.x - 1.0, TITLE_H, 1.0, t.border);
         // Original artwork is deliberately not copied; this small mark gives Framely its own identity.
         let mark_y = TITLE_H / 2.0;
-        ui.line(8.0, mark_y + 7.0, 15.0, mark_y - 7.0, 3.0, t.accent);
-        ui.line(15.0, mark_y - 7.0, 22.0, mark_y + 7.0, 3.0, t.accent);
+        ui.line(8.0, mark_y + 6.0, 14.0, mark_y - 6.0, 2.6, t.accent);
+        ui.line(14.0, mark_y - 6.0, 20.0, mark_y + 6.0, 2.6, t.accent);
         let title = if let Some((_, until)) = self.pending {
             format!(
                 "Framely · {}s (Esc)",
@@ -1203,12 +1199,12 @@ impl App {
         } else {
             "Framely".to_string()
         };
-        ui.text(&title, 32.0, TITLE_H / 2.0, 14.0, t.text);
+        ui.text(&title, 28.0, TITLE_H / 2.0, 12.5, t.text);
 
         // title-bar buttons: minimise to tray and close
-        let (min_x, close_x) = (w - 46.0, w - 22.0);
+        let (min_x, close_x) = (w - 44.0, w - 21.0);
         let ty = (TITLE_H - 20.0) / 2.0;
-        for (bx, glyph, sz) in [(min_x, "—", 15.0), (close_x, "×", 17.0)] {
+        for (bx, glyph, sz) in [(min_x, "—", 13.5), (close_x, "×", 15.5)] {
             if ui.hovered(bx - 3.0, ty, 20.0, 20.0) {
                 ui.round_rect(bx - 3.0, ty, 20.0, 20.0, 5.0, t.hover);
             }
@@ -1239,7 +1235,7 @@ impl App {
         }
 
         let mut hit = None;
-        let by = TITLE_H + 5.0;
+        let by = TITLE_H + 4.0;
         let selected = self.settings.last_action.unwrap_or(Action::Rectangle);
         let mut x = 6.0;
         for (btn, icon, tip) in self.buttons() {
@@ -1254,8 +1250,8 @@ impl App {
         sep(ui, x);
         x += 10.0;
         let out_x = x;
-        let out_clicked = ui.tool_button(x, by, 44.0, TOOL_W, Icon::Output, "Output", false);
-        x += 44.0;
+        let out_clicked = ui.tool_button(x, by, OUT_W, TOOL_W, Icon::Output, "Output", false);
+        x += OUT_W;
         sep(ui, x);
         x += 10.0;
         let gear_x = x;

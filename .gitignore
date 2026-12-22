@@ -24,3 +24,14 @@ rustc-ice-*.txt
 #.idea/
 
 *.log
+
+# Pacotes locais e builds de empacotamento
+/dist/
+.flatpak-builder/
+/flatpak_app/
+/repo/
+/packaging/arch/*.tar.gz
+/packaging/arch/*.pkg.tar.zst
+/packaging/arch/src/
+/packaging/arch/pkg/
+/packaging/arch/.SRCINFO

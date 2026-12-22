@@ -109,7 +109,7 @@ pub fn auto_save(shot: &Shot, s: &Settings) -> Result<PathBuf, String> {
         win::open_with_shell("open", &dir);
     }
     if s.open_external && !s.external_program.trim().is_empty() {
-        let _ = std::process::Command::new(s.external_program.trim())
+        let _ = win::host_command(s.external_program.trim())
             .arg(&path)
             .spawn();
     }

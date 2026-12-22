@@ -4,14 +4,18 @@
 //! Wayland sessions use the standard command-line tools of the desktop (`wl-copy`, `xclip`, `lp`,
 //! the compositor screenshot service). What a session type cannot do is reported as an error or
 //! left as a no-op that is documented in `FEATURE_PARITY.md`; nothing is faked.
+//!
+//! Inside the Flatpak sandbox those tools live on the host: `host_command` runs them through
+//! `flatpak-spawn --host`, and files they write go to `exchange_dir`, the one folder both sides see.
 
 // Same surface as `win.rs`; the Win32-only tools that use some of it are not built here.
 #![allow(dead_code)]
 
 use crate::img::Shot;
 use std::collections::HashMap;
+use std::ffi::{OsStr, OsString};
 use std::io::{Read, Write};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::sync::mpsc::Sender;
 use std::sync::{Arc, LazyLock, Mutex};
@@ -112,6 +116,74 @@ fn on_path(tool: &str) -> bool {
         .is_some_and(|p| std::env::split_paths(&p).any(|d| d.join(tool).is_file()))
 }
 
+// ---------------------------------------------------------------- host tools (Flatpak)
+
+/// Running inside the Flatpak sandbox (flatpak creates `/.flatpak-info` in every instance).
+pub(crate) fn in_flatpak() -> bool {
+    static FLATPAK: LazyLock<bool> = LazyLock::new(|| Path::new("/.flatpak-info").is_file());
+    *FLATPAK
+}
+
+/// A program of the desktop session (compositor IPC, screenshot, clipboard, printing, sound,
+/// the user's external editor). From the Flatpak sandbox it runs on the host.
+pub(crate) fn host_command(program: impl AsRef<OsStr>) -> Command {
+    if !in_flatpak() {
+        return Command::new(program);
+    }
+    let mut c = Command::new("flatpak-spawn");
+    c.arg("--host");
+    // Compositor sockets keep their host paths in the sandbox; the session helper that starts
+    // host commands may predate the compositor exporting them.
+    for key in ["NIRI_SOCKET", "SWAYSOCK", "HYPRLAND_INSTANCE_SIGNATURE"] {
+        if let Some(value) = std::env::var_os(key) {
+            let mut a = OsString::from(format!("--env={key}="));
+            a.push(value);
+            c.arg(a);
+        }
+    }
+    c.arg(program);
+    c
+}
+
+/// Whether a session program is installed: on this system, or on the host from the sandbox.
+fn host_has(tool: &str) -> bool {
+    if !in_flatpak() {
+        return on_path(tool);
+    }
+    static SEEN: LazyLock<Mutex<HashMap<String, bool>>> = LazyLock::new(Default::default);
+    if let Some(known) = SEEN.lock().ok().and_then(|m| m.get(tool).copied()) {
+        return known;
+    }
+    let found = host_command("sh")
+        .args(["-c", "command -v \"$1\" >/dev/null", "sh", tool])
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .status()
+        .is_ok_and(|s| s.success());
+    if let Ok(mut m) = SEEN.lock() {
+        m.insert(tool.to_string(), found);
+    }
+    found
+}
+
+/// Folder for files written or read by host programs. In the sandbox only
+/// `$XDG_RUNTIME_DIR/app/$FLATPAK_ID` has the same path on both sides.
+pub(crate) fn exchange_dir() -> PathBuf {
+    if in_flatpak() {
+        if let (Some(run), Some(id)) = (
+            std::env::var_os("XDG_RUNTIME_DIR"),
+            std::env::var_os("FLATPAK_ID"),
+        ) {
+            let dir = PathBuf::from(run).join("app").join(id);
+            if dir.is_dir() {
+                return dir;
+            }
+        }
+    }
+    std::env::temp_dir()
+}
+
 // ---------------------------------------------------------------- time / paths
 
 pub fn local_time_fields() -> [u16; 6] {
@@ -146,11 +218,16 @@ pub fn user_folder(sub: &str) -> PathBuf {
         "Desktop" => "XDG_DESKTOP_DIR",
         _ => "",
     };
-    let cfg = std::env::var_os("XDG_CONFIG_HOME")
+    // In the Flatpak sandbox XDG_CONFIG_HOME is the app's own folder; the user's folder names
+    // are in the host configuration.
+    let user_dirs = ["XDG_CONFIG_HOME", "HOST_XDG_CONFIG_HOME"]
+        .iter()
+        .filter_map(std::env::var_os)
         .map(PathBuf::from)
-        .unwrap_or_else(|| home().join(".config"));
+        .chain([home().join(".config")])
+        .find_map(|cfg| std::fs::read_to_string(cfg.join("user-dirs.dirs")).ok());
     if !key.is_empty() {
-        if let Ok(text) = std::fs::read_to_string(cfg.join("user-dirs.dirs")) {
+        if let Some(text) = user_dirs {
             for line in text.lines() {
                 if let Some(v) = line
                     .trim()
@@ -927,15 +1004,15 @@ fn run_capture(cmd: &mut Command) -> Option<Vec<u8>> {
 
 /// Whole-screen picture on a Wayland session, from whichever screenshot service is present.
 fn wayland_screenshot(with_cursor: bool) -> Result<Shot, String> {
-    let tmp = std::env::temp_dir().join(format!("framely-{}.png", std::process::id()));
+    let tmp = exchange_dir().join(format!("framely-{}.png", std::process::id()));
     let tmp_s = tmp.to_string_lossy().into_owned();
     let read_file = |path: &str| -> Option<Shot> {
         let bytes = std::fs::read(path).ok()?;
         crate::img::decode(&bytes).ok()
     };
-    if on_path("gdbus") {
+    if host_has("gdbus") {
         // GNOME Shell and niri implement this interface (also what their portals call).
-        let out = run_capture(Command::new("gdbus").args([
+        let out = run_capture(host_command("gdbus").args([
             "call",
             "--session",
             "--dest",
@@ -960,8 +1037,8 @@ fn wayland_screenshot(with_cursor: bool) -> Result<Shot, String> {
             }
         }
     }
-    if on_path("grim") {
-        let mut c = Command::new("grim");
+    if host_has("grim") {
+        let mut c = host_command("grim");
         if with_cursor {
             c.arg("-c");
         }
@@ -969,8 +1046,8 @@ fn wayland_screenshot(with_cursor: bool) -> Result<Shot, String> {
             return Ok(s);
         }
     }
-    if on_path("spectacle") {
-        let mut c = Command::new("spectacle");
+    if host_has("spectacle") {
+        let mut c = host_command("spectacle");
         c.args(["-b", "-n", "-f", "-o", &tmp_s]);
         if with_cursor {
             c.arg("-p");
@@ -983,8 +1060,8 @@ fn wayland_screenshot(with_cursor: bool) -> Result<Shot, String> {
             }
         }
     }
-    if on_path("gnome-screenshot") {
-        let mut c = Command::new("gnome-screenshot");
+    if host_has("gnome-screenshot") {
+        let mut c = host_command("gnome-screenshot");
         c.args(["-f", &tmp_s]);
         if with_cursor {
             c.arg("-p");
@@ -1087,8 +1164,8 @@ pub fn capturable_rect(hwnd: isize) -> Option<Rect4> {
 // ---------------------------------------------------------------- active window (compositors)
 
 fn compositor_ipc() -> bool {
-    (std::env::var_os("HYPRLAND_INSTANCE_SIGNATURE").is_some() && on_path("hyprctl"))
-        || (std::env::var_os("SWAYSOCK").is_some() && on_path("swaymsg"))
+    (std::env::var_os("HYPRLAND_INSTANCE_SIGNATURE").is_some() && host_has("hyprctl"))
+        || (std::env::var_os("SWAYSOCK").is_some() && host_has("swaymsg"))
 }
 
 fn json_from(cmd: &str, args: &[&str]) -> Option<serde_json::Value> {
@@ -1125,7 +1202,7 @@ fn picked_niri_id(data: &[u8], own_pid: u32) -> Result<Option<u64>, String> {
 /// Wait for the compositor's pointer grab to return the window actually clicked.
 /// Niri reports cancellation as JSON null.
 pub(crate) fn pick_niri_window(with_cursor: bool) -> Result<Option<Shot>, String> {
-    let output = Command::new("niri")
+    let output = host_command("niri")
         .args(["msg", "--json", "pick-window"])
         .stdin(Stdio::null())
         .output()
@@ -1167,7 +1244,7 @@ fn sway_focused(node: &serde_json::Value) -> Option<(bool, Rect4)> {
 
 /// The window that has the focus right now and whether it is this application.
 fn focused_now() -> Option<(bool, Rect4)> {
-    if std::env::var_os("HYPRLAND_INSTANCE_SIGNATURE").is_some() && on_path("hyprctl") {
+    if std::env::var_os("HYPRLAND_INSTANCE_SIGNATURE").is_some() && host_has("hyprctl") {
         let v = json_from("hyprctl", &["-j", "activewindow"])?;
         let pair = |k: &str| {
             let a = v.get(k)?.as_array()?;
@@ -1177,7 +1254,7 @@ fn focused_now() -> Option<(bool, Rect4)> {
         let class = v.get("class").and_then(|c| c.as_str()).unwrap_or("");
         return Some((class == WM_CLASS, (at.0, at.1, size.0, size.1)));
     }
-    if std::env::var_os("SWAYSOCK").is_some() && on_path("swaymsg") {
+    if std::env::var_os("SWAYSOCK").is_some() && host_has("swaymsg") {
         return sway_focused(&json_from("swaymsg", &["-t", "get_tree"])?);
     }
     None
@@ -1206,9 +1283,9 @@ fn start_focus_tracker() {
 
 /// niri renders the window itself (no screen grab, so it also works when it is off-screen).
 fn niri_window_shot(id: u64, with_cursor: bool) -> Result<Shot, String> {
-    let path = std::env::temp_dir().join(format!("framely-window-{}.png", std::process::id()));
+    let path = exchange_dir().join(format!("framely-window-{}.png", std::process::id()));
     let _ = std::fs::remove_file(&path);
-    let ok = Command::new("niri")
+    let ok = host_command("niri")
         .args([
             "msg",
             "action",
@@ -1789,7 +1866,7 @@ mod hotkey_tests {
 // ---------------------------------------------------------------- clipboard
 
 fn pipe_to(cmd: &str, args: &[&str], data: &[u8]) -> Result<(), String> {
-    let mut child = Command::new(cmd)
+    let mut child = host_command(cmd)
         .args(args)
         .stdin(Stdio::piped())
         .stdout(Stdio::null())
@@ -1805,9 +1882,13 @@ fn pipe_to(cmd: &str, args: &[&str], data: &[u8]) -> Result<(), String> {
         .ok_or_else(|| format!("{cmd} falhou"))
 }
 
+/// Standard output of a session program (see `host_command`).
 fn read_from(cmd: &str, args: &[&str]) -> Option<Vec<u8>> {
-    let mut child = Command::new(cmd)
-        .args(args)
+    read_stdout(host_command(cmd).args(args))
+}
+
+fn read_stdout(cmd: &mut Command) -> Option<Vec<u8>> {
+    let mut child = cmd
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
         .stderr(Stdio::null())
@@ -1825,7 +1906,7 @@ fn clipboard_tool() -> Option<&'static str> {
     } else {
         ["xclip", "wl-copy"]
     };
-    order.into_iter().find(|t| on_path(t))
+    order.into_iter().find(|t| host_has(t))
 }
 
 const NO_CLIPBOARD: &str =
@@ -1952,7 +2033,7 @@ impl MenuItem {
 /// Short confirmation sound when a capture is taken.
 pub fn play_capture_sound() {
     let spawn = |cmd: &str, args: &[&str]| {
-        Command::new(cmd)
+        host_command(cmd)
             .args(args)
             .stdin(Stdio::null())
             .stdout(Stdio::null())
@@ -1960,20 +2041,47 @@ pub fn play_capture_sound() {
             .spawn()
             .is_ok()
     };
-    if on_path("canberra-gtk-play") && spawn("canberra-gtk-play", &["-i", "camera-shutter"]) {
+    if host_has("canberra-gtk-play") && spawn("canberra-gtk-play", &["-i", "camera-shutter"]) {
         return;
     }
+    // The sound theme is a host file, which the sandbox does not see.
     let file = "/usr/share/sounds/freedesktop/stereo/camera-shutter.oga";
-    if std::path::Path::new(file).is_file() && on_path("paplay") {
+    if (in_flatpak() || Path::new(file).is_file()) && host_has("paplay") {
         spawn("paplay", &[file]);
     }
 }
 
 fn autostart_file() -> PathBuf {
-    std::env::var_os("XDG_CONFIG_HOME")
+    // The session reads the host's autostart folder, not the sandbox's XDG_CONFIG_HOME.
+    let key = if in_flatpak() {
+        "HOST_XDG_CONFIG_HOME"
+    } else {
+        "XDG_CONFIG_HOME"
+    };
+    std::env::var_os(key)
         .map(PathBuf::from)
         .unwrap_or_else(|| home().join(".config"))
         .join("autostart/framely.desktop")
+}
+
+/// Command line that starts this installation from the session: the Flatpak, the AppImage file
+/// (its mount point changes every run) or the executable.
+fn launch_command() -> Result<String, String> {
+    let escape = |p: &OsStr| {
+        p.to_string_lossy()
+            .replace('\\', "\\\\")
+            .replace(' ', "\\ ")
+    };
+    if in_flatpak() {
+        if let Some(id) = std::env::var_os("FLATPAK_ID") {
+            return Ok(format!("flatpak run {}", escape(&id)));
+        }
+    }
+    if let Some(image) = std::env::var_os("APPIMAGE") {
+        return Ok(escape(&image));
+    }
+    let exe = std::env::current_exe().map_err(|e| e.to_string())?;
+    Ok(escape(exe.as_os_str()))
 }
 
 /// Start with the desktop session: an XDG autostart entry for this executable.
@@ -1985,11 +2093,7 @@ pub fn set_run_at_startup(enable: bool) -> Result<(), String> {
             _ => Ok(()),
         };
     }
-    let exe = std::env::current_exe().map_err(|e| e.to_string())?;
-    let exe = exe
-        .to_string_lossy()
-        .replace('\\', "\\\\")
-        .replace(' ', "\\ ");
+    let exe = launch_command()?;
     let entry = format!(
         "[Desktop Entry]\nType=Application\nName=Framely\nExec={exe} --minimized\nTerminal=false\nX-GNOME-Autostart-enabled=true\n"
     );
@@ -2025,9 +2129,9 @@ pub fn default_printer() -> Option<String> {
 /// Print a picture on the named printer (no dialog) through `lp`.
 pub fn print_shot(s: &Shot, printer: &str) -> Result<(), String> {
     let png = crate::img::encode(s, crate::img::Format::Png, 90)?;
-    let path = std::env::temp_dir().join(format!("framely-print-{}.png", std::process::id()));
+    let path = exchange_dir().join(format!("framely-print-{}.png", std::process::id()));
     std::fs::write(&path, png).map_err(|e| e.to_string())?;
-    let st = Command::new("lp")
+    let st = host_command("lp")
         .args(["-d", printer])
         .arg(&path)
         .stdin(Stdio::null())
@@ -2046,7 +2150,8 @@ pub fn print_shot(s: &Shot, printer: &str) -> Result<(), String> {
 /// Path of the best installed sans-serif face (Segoe UI/Arial equivalents first).
 pub fn system_font_path(family: &str, style: &str) -> Option<PathBuf> {
     let pattern = format!("{family}:style={style}");
-    let out = read_from("fc-match", &["-f", "%{family}|%{file}", &pattern])?;
+    // The sandbox has its own fontconfig, which also lists the host fonts.
+    let out = read_stdout(Command::new("fc-match").args(["-f", "%{family}|%{file}", &pattern]))?;
     let text = String::from_utf8(out).ok()?;
     let (matched, file) = text.split_once('|')?;
     let matched = matched.split(',').next()?.trim().to_ascii_lowercase();

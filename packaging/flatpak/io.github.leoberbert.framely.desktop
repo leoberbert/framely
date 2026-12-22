@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Framely
+Comment=Captura, anotação e gravação de tela
+Exec=framely
+Icon=io.github.leoberbert.framely
+Terminal=false
+Categories=Graphics;Utility;
+StartupWMClass=framely

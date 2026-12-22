@@ -1,104 +1,133 @@
 name: Release
 
-# Manual: Actions -> Release -> Run workflow.
-# Gera o AppImage do Linux e o zip portátil do Windows e publica uma GitHub Release.
-# A tag precisa corresponder à versão do Cargo.toml (ex.: v0.2.0 para version = "0.2.0").
-
+# Uma tag vX.Y.Z (ou vX.Y.Z-rc.1) gera, verifica e publica a GitHub Release com o AppImage,
+# o Flatpak e o zip portátil do Windows. Depois dela, o workflow "Publish AUR" envia o PKGBUILD.
+# "Run workflow" numa branch gera os mesmos artefatos sem publicar nada.
 on:
+  push:
+    tags: ["v*.*.*"]
   workflow_dispatch:
-    inputs:
-      tag:
-        description: 'Tag da release (ex.: v0.2.0). Deve corresponder à versão do Cargo.toml.'
-        required: true
-        type: string
-      prerelease:
-        description: 'Marcar como pré-lançamento'
-        required: false
-        type: boolean
-        default: false
 
 concurrency:
-  group: release
+  group: release-${{ github.ref }}
   cancel-in-progress: false
 
 permissions:
   contents: read
 
 jobs:
-  validate:
-    name: Validar tag e versão
+  verify:
+    name: Validar versão, changelog e metadados
     runs-on: ubuntu-latest
     outputs:
-      version: ${{ steps.v.outputs.version }}
+      version: ${{ steps.version.outputs.version }}
     steps:
-      - uses: actions/checkout@v4
-      - id: v
-        env:
-          TAG: ${{ inputs.tag }}
+      - uses: actions/checkout@v5
+      - name: Ler a versão do Cargo.toml
+        id: version
         run: |
-          if [[ ! "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+([.-].+)?$ ]]; then
-            echo "::error::A tag deve ser como v0.2.0 (sufixo opcional)."
+          version=$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -n 1)
+          [ -n "$version" ] || { echo "::error::não foi possível ler a versão do Cargo.toml"; exit 1; }
+          echo "version=$version" >>"$GITHUB_OUTPUT"
+      - name: A tag deve ser igual à versão do Cargo.toml
+        if: github.ref_type == 'tag'
+        run: |
+          [ "v${{ steps.version.outputs.version }}" = "$GITHUB_REF_NAME" ] || {
+            echo "::error::a tag $GITHUB_REF_NAME não corresponde à versão ${{ steps.version.outputs.version }} do Cargo.toml"
             exit 1
-          fi
-          VERSION="$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -n 1)"
-          if [ "${TAG#v}" != "$VERSION" ]; then
-            echo "::error::A tag $TAG não corresponde à versão $VERSION do Cargo.toml."
+          }
+      - name: O metainfo do Flatpak deve listar esta versão
+        if: github.ref_type == 'tag'
+        run: |
+          grep -q 'release version="${{ steps.version.outputs.version }}"' packaging/flatpak/io.github.leoberbert.framely.metainfo.xml || {
+            echo "::error::o metainfo do Flatpak não tem <release> para ${{ steps.version.outputs.version }} (veja docs/ci-cd.md)"
             exit 1
-          fi
-          if git ls-remote --exit-code --tags origin "refs/tags/$TAG" >/dev/null 2>&1; then
-            echo "::error::A tag $TAG já existe."
+          }
+      - name: O changelog deve descrever esta versão
+        if: github.ref_type == 'tag'
+        run: |
+          grep -q "^## ${{ steps.version.outputs.version }}\b" CHANGELOG.md || {
+            echo "::error::o CHANGELOG.md não tem a seção '## ${{ steps.version.outputs.version }}' (veja docs/ci-cd.md)"
             exit 1
-          fi
-          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+          }
 
   linux:
     name: AppImage (Linux x86_64)
-    needs: validate
+    needs: verify
     # Ubuntu 22.04: glibc mais antiga, o AppImage roda em mais distribuições.
     runs-on: ubuntu-22.04
     timeout-minutes: 45
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
       - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt
       - uses: Swatinem/rust-cache@v2
       - name: Bibliotecas de compilação
         run: sudo apt-get update && sudo apt-get install -y libx11-dev libxi-dev libxcursor-dev libgl1-mesa-dev libasound2-dev librsvg2-bin xvfb libgl1-mesa-dri fonts-dejavu-core desktop-file-utils
+      - run: cargo fmt --check
       # servidor X virtual: os testes do gravador capturam a tela de verdade
-      - run: xvfb-run -a cargo test --release
-      - run: cargo build --release
+      - run: xvfb-run -a cargo test --release --locked
+      - run: cargo build --release --locked
       - name: Regressão GPU de cores e fontes
         run: xvfb-run -a cargo run --release --example render_regression -- /usr/share/fonts/truetype/dejavu/DejaVuSans.ttf /tmp/render-regression.png
       - name: AppImage
         env:
-          VERSION: ${{ needs.validate.outputs.version }}
+          VERSION: ${{ needs.verify.outputs.version }}
         run: |
           packaging/build-appimage.sh target/release/framely "$VERSION" dist
           (cd dist && sha256sum Framely-*.AppImage | tee SHA256SUMS-linux.txt)
       - name: Verificar pacote e integração do desktop
-        run: xvfb-run -a packaging/check-appimage.sh "dist/Framely-${{ needs.validate.outputs.version }}-x86_64.AppImage"
-      - uses: actions/upload-artifact@v4
+        run: xvfb-run -a packaging/check-appimage.sh "dist/Framely-${{ needs.verify.outputs.version }}-x86_64.AppImage"
+      - uses: actions/upload-artifact@v5
         with:
           name: linux-appimage
           path: dist/*
           if-no-files-found: error
 
+  flatpak:
+    name: Flatpak (x86_64)
+    needs: verify
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    container:
+      image: ghcr.io/flathub-infra/flatpak-github-actions:freedesktop-26.08
+      options: --privileged
+    steps:
+      - uses: actions/checkout@v5
+      - uses: flatpak/flatpak-github-actions/flatpak-builder@v6
+        with:
+          bundle: Framely-${{ needs.verify.outputs.version }}-x86_64.flatpak
+          manifest-path: packaging/flatpak/io.github.leoberbert.framely.yml
+          cache-key: flatpak-${{ hashFiles('Cargo.lock') }}
+          upload-artifact: false
+      - name: Checksum
+        run: sha256sum "Framely-${{ needs.verify.outputs.version }}-x86_64.flatpak" | tee SHA256SUMS-flatpak.txt
+      - uses: actions/upload-artifact@v5
+        with:
+          name: flatpak
+          path: |
+            Framely-*.flatpak
+            SHA256SUMS-flatpak.txt
+          if-no-files-found: error
+
   windows:
     name: Zip portátil (Windows x64)
-    needs: validate
+    needs: verify
     runs-on: windows-latest
     timeout-minutes: 45
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
       - uses: dtolnay/rust-toolchain@stable
         with:
           targets: x86_64-pc-windows-msvc
       - uses: Swatinem/rust-cache@v2
-      # os testes do Windows rodam no CI (ci.yml); aqui só o build do pacote
-      - run: cargo build --release --target x86_64-pc-windows-msvc
+      - run: cargo test --release --locked
+      - run: cargo build --release --locked --target x86_64-pc-windows-msvc
       - name: Montar o pacote portátil
         shell: pwsh
         env:
-          VERSION: ${{ needs.validate.outputs.version }}
+          VERSION: ${{ needs.verify.outputs.version }}
         run: |
           $name = "Framely-$env:VERSION-windows-x64-portable"
           New-Item -ItemType Directory -Path "dist/$name" -Force | Out-Null
@@ -114,7 +143,7 @@ jobs:
           Remove-Item -Recurse -Force "dist/$name"
           (Get-FileHash "dist/$name.zip" -Algorithm SHA256).Hash.ToLower() + "  $name.zip" | Set-Content "dist/SHA256SUMS-windows.txt" -Encoding ascii
           Get-Content "dist/SHA256SUMS-windows.txt"
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v5
         with:
           name: windows-portable
           path: dist/*
@@ -122,33 +151,38 @@ jobs:
 
   publish:
     name: Publicar a GitHub Release
-    needs: [validate, linux, windows]
+    if: github.ref_type == 'tag'
+    needs: [verify, linux, flatpak, windows]
     runs-on: ubuntu-latest
     permissions:
       contents: write
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/download-artifact@v4
+      - uses: actions/checkout@v5
+      - uses: actions/download-artifact@v5
         with:
           path: dist
           merge-multiple: true
       - name: Reunir os checksums
         run: |
           cd dist
-          cat SHA256SUMS-linux.txt SHA256SUMS-windows.txt > SHA256SUMS.txt
-          rm SHA256SUMS-linux.txt SHA256SUMS-windows.txt
+          cat SHA256SUMS-linux.txt SHA256SUMS-flatpak.txt SHA256SUMS-windows.txt > SHA256SUMS.txt
+          rm SHA256SUMS-linux.txt SHA256SUMS-flatpak.txt SHA256SUMS-windows.txt
           sha256sum -c SHA256SUMS.txt
-          cat SHA256SUMS.txt
-      - name: Criar a release
+      - name: Notas da release a partir do changelog
+        run: |
+          awk -v v="${{ needs.verify.outputs.version }}" '
+            /^## / { in_section = ($2 == v); next }
+            in_section { print }
+          ' CHANGELOG.md >notes.md
+          [ -s notes.md ] || { echo "::error::a seção do changelog para ${{ needs.verify.outputs.version }} está vazia"; exit 1; }
+      - name: Publicar
         env:
           GH_TOKEN: ${{ github.token }}
-          TAG: ${{ inputs.tag }}
-          PRERELEASE: ${{ inputs.prerelease }}
         run: |
-          FLAGS=()
-          if [ "$PRERELEASE" = "true" ]; then FLAGS+=(--prerelease); fi
-          gh release create "$TAG" dist/* \
-            --target "$GITHUB_SHA" \
-            --title "Framely $TAG" \
-            --generate-notes \
-            "${FLAGS[@]}"
+          prerelease=()
+          case "$GITHUB_REF_NAME" in *-*) prerelease=(--prerelease) ;; esac
+          gh release create "$GITHUB_REF_NAME" dist/* \
+            --title "Framely $GITHUB_REF_NAME" \
+            --notes-file notes.md \
+            --verify-tag \
+            "${prerelease[@]}"

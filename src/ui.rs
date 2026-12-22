@@ -413,9 +413,9 @@ impl Ui {
         let hov = self.hovered(x, y, w, h);
         let t = self.theme;
         if selected {
-            self.round_rect(x, y, w, h, 9.0, blend(t.panel2, t.accent, 0.18));
+            self.round_rect(x, y, w, h, 8.0, blend(t.panel2, t.accent, 0.18));
         } else if hov {
-            self.round_rect(x, y, w, h, 9.0, t.hover);
+            self.round_rect(x, y, w, h, 8.0, t.hover);
         }
         let col = if selected { t.accent } else { t.text };
         self.icon(icon, x + w / 2.0, y + h / 2.0, h * 0.62, col, false);
