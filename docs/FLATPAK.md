@@ -4,7 +4,7 @@ O Flatpak do Framely é um **pacote de conveniência, não um sandbox**. Use o p
 
 ## Por que ele não é isolado
 
-A captura no Wayland, o seletor de janelas do niri, a área de transferência, a impressão e o som da captura dependem de ferramentas da sessão (`niri msg`, `gdbus` para `org.gnome.Shell.Screenshot`, `grim`, `spectacle`, `wl-copy`, `xclip`, `lp`, `canberra-gtk-play`). Elas não existem no runtime e, mesmo que existissem, precisariam falar com o compositor do host. Por isso o manifesto concede `--talk-name=org.freedesktop.Flatpak` e o Framely roda essas ferramentas no host com `flatpak-spawn --host`. Essa permissão permite executar qualquer comando no host: o isolamento deixa de existir.
+A captura e a gravação no Wayland, o seletor de janelas do niri, a área de transferência, a impressão e o som da captura dependem de ferramentas da sessão (`niri msg`, `gdbus` para `org.gnome.Shell.Screenshot`, `grim`, `spectacle`, `wf-recorder`, `wl-copy`, `xclip`, `lp`, `canberra-gtk-play`). Elas não existem no runtime e, mesmo que existissem, precisariam falar com o compositor do host. Por isso o manifesto concede `--talk-name=org.freedesktop.Flatpak` e o Framely roda essas ferramentas no host com `flatpak-spawn --host`. Essa permissão permite executar qualquer comando no host: o isolamento deixa de existir.
 
 Arquivos trocados com essas ferramentas (a captura do niri, a imagem enviada à impressora, a imagem aberta no editor externo) passam por `$XDG_RUNTIME_DIR/app/io.github.leoberbert.framely`, a única pasta com o mesmo caminho dentro e fora do sandbox.
 

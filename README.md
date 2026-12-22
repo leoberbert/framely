@@ -36,7 +36,7 @@ Framely foi reconstruído de forma independente a partir de evidências funciona
 | 🪟 **Seletor do compositor** | No Niri, os botões de janela usam o seletor por clique do próprio compositor; janelas translúcidas saem com o fundo visível. |
 | ✏️ **Editor de imagens** | Desenho, formas, texto, numeração, pixelização, recorte, rotação, redimensionamento, borda, marca d'água, desfazer/refazer e abas. |
 | 🔎 **Ferramentas de tela** | Lupa, conta-gotas, mira e régua sobre uma imagem congelada da tela. |
-| 🎥 **Gravador** | AVI MJPEG com áudio opcional do microfone (sessões X11). |
+| 🎥 **Gravador** | AVI MJPEG com áudio opcional do microfone; em X11 e, pelo `wf-recorder`, no niri, sway e Hyprland. |
 | 📦 **Pacotes** | AUR, AppImage, Flatpak e zip portátil para Windows, todos gerados e verificados pelo CI. |
 
 ## Instalação
@@ -78,19 +78,19 @@ Passo a passo, dependências, compilação a partir do código e desinstalação
 
 | Ambiente | Estado |
 | --- | --- |
-| **Niri** (Wayland) | ✅ captura de tela inteira, seletor de janela por clique, janelas translúcidas, editor e ferramentas de tela (validado no 26.04, nativo e Flatpak) |
+| **Niri** (Wayland) | ✅ captura de tela inteira, seletor de janela por clique, janelas translúcidas, editor, ferramentas de tela e gravador com `wf-recorder` (validado no 26.04, nativo e Flatpak) |
 | **X11** | ✅ captura direta, lista de janelas e gravador; testes automatizados sob Xvfb, sem validação manual em X11 real |
 | **GNOME / KDE Plasma** (Wayland) | ⚠️ captura por `org.gnome.Shell.Screenshot` ou `spectacle`; janela ativa sem IPC; não exercitados |
 | **Hyprland / sway** | ⚠️ janela ativa por `hyprctl`/`swaymsg` e captura por `grim`; não exercitados |
 | **Windows 10+** | ✅ build e testes no CI; interação visual exige validação manual |
 
-Gravador e captura rolável exigem sessão X11. Atalhos globais no Wayland só funcionam com uma janela X11 em foco. Detalhes por função: [FEATURE_PARITY.md](FEATURE_PARITY.md).
+No Wayland, o gravador usa o `wf-recorder` (compositores com wlr-screencopy); GNOME e KDE ainda não gravam. A captura rolável exige sessão X11. Atalhos globais no Wayland só funcionam com uma janela X11 em foco. Detalhes por função: [FEATURE_PARITY.md](FEATURE_PARITY.md).
 
 ## Pendências
 
 **Linux**
 - Lupa, conta-gotas, mira e régua só existem sobre imagem congelada; falta o modo ao vivo para X11 real.
-- Gravador de tela e captura rolável só em sessão X11; no Wayland faltam PipeWire e o portal de screencast.
+- Captura rolável só em sessão X11; gravador no GNOME e KDE (Wayland) depende de PipeWire e do portal de screencast.
 - Atalhos globais no Wayland (portal GlobalShortcuts) e lista de janelas fora de X11/niri/Hyprland/sway.
 - Janela ativa em GNOME e KDE (sem IPC implementado); no niri a captura de janela também vai para a área de transferência.
 - HiDPI, vários monitores e X11 puro sem teste; Hyprland e sway sem teste.

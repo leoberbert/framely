@@ -20,6 +20,7 @@ optdepends=(
     'grim: captura de tela em compositores wlroots'
     'spectacle: captura de tela no KDE Plasma (Wayland)'
     'cups: impressão (lp, lpstat)'
+    'wf-recorder: gravação de tela no Wayland (niri, sway, Hyprland)'
     'libpulse: áudio do gravador de tela (parecord, pactl)'
     'libcanberra: som ao capturar'
     'xdg-utils: abrir pastas e links'

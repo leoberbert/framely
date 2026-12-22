@@ -376,6 +376,9 @@ impl AudioIn {
         let mut cmd = Command::new("parecord");
         cmd.args([
             "--raw",
+            // parecord delivers in large blocks by default: audio still in flight when the
+            // recording pauses or stops would be lost (or land in the wrong span)
+            "--latency-msec=20",
             "--format=s16le",
             &format!("--rate={}", f.sample_rate),
             &format!("--channels={}", f.channels),
@@ -583,11 +586,20 @@ impl Drop for Recorder {
 struct Frames {
     rect: Rect4,
     opts: Options,
+    /// Wayland: frames streamed by the compositor; X11 grabs each one with `capture_rect`.
+    #[cfg(not(windows))]
+    stream: Option<win::ScreenStream>,
 }
 
 impl Frames {
     fn grab(&self) -> Result<Vec<u8>, String> {
         let (x, y, w, h) = self.rect;
+        #[cfg(not(windows))]
+        let shot = match &self.stream {
+            Some(s) => s.frame(Duration::from_secs(1))?,
+            None => win::capture_rect(x, y, w, h, self.opts.include_cursor)?,
+        };
+        #[cfg(windows)]
         let shot = win::capture_rect(x, y, w, h, self.opts.include_cursor)?;
         let mut shot = conform(shot, w as u32, h as u32);
         if self.opts.highlight_cursor {
@@ -624,7 +636,14 @@ fn worker(
         AviWriter::new(out, w, h, fps)
     }
     .map_err(io_err)?;
-    let frames = Frames { rect, opts };
+    #[cfg(not(windows))]
+    let stream = win::screen_stream(rect, fps)?;
+    let frames = Frames {
+        rect,
+        opts,
+        #[cfg(not(windows))]
+        stream,
+    };
 
     // SAFETY: balanced with timeEndPeriod below; only raises the timer resolution.
     #[cfg(windows)]
@@ -885,8 +904,8 @@ mod tests {
     #[test]
     fn real_recording_produces_valid_mjpeg_avi() {
         #[cfg(not(windows))]
-        if win::continuous_capture().is_err() {
-            println!("skipped: continuous capture needs an X11 session");
+        if win::screen_recording().is_err() {
+            println!("skipped: screen recording unavailable in this session");
             return;
         }
         let dir = tmp("real");
@@ -924,8 +943,8 @@ mod tests {
     #[test]
     fn odd_region_gets_even_dimensions() {
         #[cfg(not(windows))]
-        if win::continuous_capture().is_err() {
-            println!("skipped: continuous capture needs an X11 session");
+        if win::screen_recording().is_err() {
+            println!("skipped: screen recording unavailable in this session");
             return;
         }
         let dir = tmp("odd");
@@ -948,8 +967,8 @@ mod tests {
     #[test]
     fn pause_time_is_not_in_the_timeline() {
         #[cfg(not(windows))]
-        if win::continuous_capture().is_err() {
-            println!("skipped: continuous capture needs an X11 session");
+        if win::screen_recording().is_err() {
+            println!("skipped: screen recording unavailable in this session");
             return;
         }
         let dir = tmp("pause");
@@ -981,8 +1000,8 @@ mod tests {
     #[test]
     fn dropping_recorder_leaves_valid_file() {
         #[cfg(not(windows))]
-        if win::continuous_capture().is_err() {
-            println!("skipped: continuous capture needs an X11 session");
+        if win::screen_recording().is_err() {
+            println!("skipped: screen recording unavailable in this session");
             return;
         }
         let dir = tmp("drop");
@@ -1001,8 +1020,8 @@ mod tests {
     #[test]
     fn immediate_stop_still_writes_one_frame() {
         #[cfg(not(windows))]
-        if win::continuous_capture().is_err() {
-            println!("skipped: continuous capture needs an X11 session");
+        if win::screen_recording().is_err() {
+            println!("skipped: screen recording unavailable in this session");
             return;
         }
         let dir = tmp("imm");
@@ -1049,8 +1068,8 @@ mod tests {
     #[test]
     fn audio_recording_interleaves_pcm() {
         #[cfg(not(windows))]
-        if win::continuous_capture().is_err() {
-            println!("skipped: continuous capture needs an X11 session");
+        if win::screen_recording().is_err() {
+            println!("skipped: screen recording unavailable in this session");
             return;
         }
         let devs = list_audio_inputs();

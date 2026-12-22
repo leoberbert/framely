@@ -19,6 +19,7 @@ use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::sync::mpsc::Sender;
 use std::sync::{Arc, LazyLock, Mutex};
+use std::time::{Duration, Instant};
 use x11rb::connection::Connection;
 use x11rb::cookie::VoidCookie;
 use x11rb::errors::ConnectionError;
@@ -859,14 +860,162 @@ pub fn capture_rect(px: i32, py: i32, w: i32, h: i32, with_cursor: bool) -> Resu
     capture_x11(px, py, w, h, with_cursor)
 }
 
-/// Repeated captures (screen recording, scrolling capture) need a grab that is cheap and silent.
-/// X11 offers it; Wayland compositors only hand out single screenshots (a PipeWire screencast
-/// through the desktop portal would be required and is not implemented).
+/// Scrolling capture grabs the screen repeatedly while scrolling another window through XTest,
+/// which only reaches X11 clients.
 pub fn continuous_capture() -> Result<(), String> {
     if session_is_wayland() {
         Err("Esta função exige uma sessão X11: no Wayland a captura contínua de tela ainda não é suportada".into())
     } else {
         Ok(())
+    }
+}
+
+const WAYLAND_RECORDER_MISSING: &str = "No Wayland, a gravação de tela usa o wf-recorder (niri, sway, Hyprland e outros compositores wlroots). Instale o pacote wf-recorder.";
+
+/// Screen recording: X11 grabs each frame directly; Wayland streams frames from `wf-recorder`.
+pub fn screen_recording() -> Result<(), String> {
+    if session_is_wayland() && !host_has("wf-recorder") {
+        return Err(WAYLAND_RECORDER_MISSING.into());
+    }
+    Ok(())
+}
+
+/// Live frames of a screen rectangle on Wayland. `wf-recorder` (wlr-screencopy) writes raw RGB
+/// frames of exactly the requested size to a pipe; a reader thread keeps the newest one.
+pub struct ScreenStream {
+    child: std::process::Child,
+    latest: Arc<Mutex<Option<Shot>>>,
+    ended: Arc<std::sync::atomic::AtomicBool>,
+    errors: Arc<Mutex<String>>,
+    readers: Vec<std::thread::JoinHandle<()>>,
+}
+
+/// The frame source for a recording: `None` on X11, where `capture_rect` is cheap.
+pub fn screen_stream(rect: Rect4, fps: u32) -> Result<Option<ScreenStream>, String> {
+    if !session_is_wayland() {
+        return Ok(None);
+    }
+    screen_recording()?;
+    ScreenStream::open(rect, fps).map(Some)
+}
+
+impl ScreenStream {
+    fn open((x, y, w, h): Rect4, fps: u32) -> Result<ScreenStream, String> {
+        use std::sync::atomic::{AtomicBool, Ordering};
+        let mut child = host_command("wf-recorder")
+            .args([
+                "-g",
+                &format!("{x},{y} {w}x{h}"),
+                // constant frame rate, also while the screen does not change
+                "-D",
+                "-r",
+                &fps.to_string(),
+                "-c",
+                "rawvideo",
+                "-m",
+                "rawvideo",
+                "-x",
+                "rgb24",
+                // HiDPI outputs deliver physical pixels: keep the frame at the recorded size
+                "-F",
+                &format!("scale={w}:{h}"),
+                "-f",
+                "/dev/stdout",
+            ])
+            .stdin(Stdio::null())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped())
+            .spawn()
+            .map_err(|e| format!("Não foi possível iniciar o wf-recorder: {e}"))?;
+        let mut out = child.stdout.take().ok_or("wf-recorder sem saída")?;
+        let mut err = child.stderr.take().ok_or("wf-recorder sem saída")?;
+        let latest = Arc::new(Mutex::new(None));
+        let ended = Arc::new(AtomicBool::new(false));
+        let errors = Arc::new(Mutex::new(String::new()));
+        let (l, e) = (latest.clone(), ended.clone());
+        let (fw, fh) = (w as u32, h as u32);
+        let frames = std::thread::spawn(move || {
+            let mut rgb = vec![0u8; fw as usize * fh as usize * 3];
+            while out.read_exact(&mut rgb).is_ok() {
+                let mut shot = Shot::new(fw, fh);
+                for (d, s) in shot.rgba.chunks_exact_mut(4).zip(rgb.chunks_exact(3)) {
+                    d.copy_from_slice(&[s[0], s[1], s[2], 255]);
+                }
+                if let Ok(mut slot) = l.lock() {
+                    *slot = Some(shot);
+                }
+            }
+            e.store(true, Ordering::SeqCst);
+        });
+        let log = errors.clone();
+        let messages = std::thread::spawn(move || {
+            let mut text = String::new();
+            let _ = err.read_to_string(&mut text);
+            if let Ok(mut l) = log.lock() {
+                *l = text;
+            }
+        });
+        let stream = ScreenStream {
+            child,
+            latest,
+            ended,
+            errors,
+            readers: vec![frames, messages],
+        };
+        // The first frame proves the compositor accepted the capture.
+        stream.frame(Duration::from_secs(5))?;
+        Ok(stream)
+    }
+
+    /// The newest frame, waiting up to `timeout` for the first one.
+    pub fn frame(&self, timeout: Duration) -> Result<Shot, String> {
+        use std::sync::atomic::Ordering;
+        let end = Instant::now() + timeout;
+        loop {
+            if let Some(s) = self.latest.lock().ok().and_then(|l| l.clone()) {
+                return Ok(s);
+            }
+            if self.ended.load(Ordering::SeqCst) || Instant::now() > end {
+                return Err(self.failure());
+            }
+            std::thread::sleep(Duration::from_millis(10));
+        }
+    }
+
+    fn failure(&self) -> String {
+        // stderr is complete once the process ended; give its reader a moment
+        std::thread::sleep(Duration::from_millis(100));
+        let log = self.errors.lock().map(|l| l.clone()).unwrap_or_default();
+        let last = log
+            .lines()
+            .rev()
+            .find(|l| !l.trim().is_empty())
+            .unwrap_or("sem resposta do compositor");
+        format!(
+            "O wf-recorder não conseguiu capturar a tela ({}). Ele exige um compositor com wlr-screencopy (niri, sway, Hyprland); GNOME e KDE ainda não são suportados.",
+            last.trim()
+        )
+    }
+}
+
+impl Drop for ScreenStream {
+    fn drop(&mut self) {
+        // SIGINT ends wf-recorder cleanly; from the Flatpak, flatpak-spawn forwards it to the host.
+        // SAFETY: signalling our own child process by its pid.
+        unsafe {
+            libc::kill(self.child.id() as libc::pid_t, libc::SIGINT);
+        }
+        let end = Instant::now() + Duration::from_secs(2);
+        while matches!(self.child.try_wait(), Ok(None)) && Instant::now() < end {
+            std::thread::sleep(Duration::from_millis(20));
+        }
+        if matches!(self.child.try_wait(), Ok(None)) {
+            let _ = self.child.kill();
+            let _ = self.child.wait();
+        }
+        for r in self.readers.drain(..) {
+            let _ = r.join();
+        }
     }
 }
 

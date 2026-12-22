@@ -77,6 +77,7 @@ Ferramentas opcionais (o pacote do AUR as lista como dependências opcionais):
 | Área de transferência | `wl-clipboard` (Wayland) ou `xclip` (X11) |
 | Captura no Wayland | serviço `org.gnome.Shell.Screenshot` (GNOME, niri), `grim` (wlroots), `spectacle` (KDE) ou `gnome-screenshot`; em X11 a captura é direta |
 | Impressão | CUPS (`lp`, `lpstat`) |
+| Gravador no Wayland | `wf-recorder` (niri, sway, Hyprland) |
 | Áudio do gravador | `parecord` e `pactl` (PulseAudio/PipeWire) |
 | Som da captura | `canberra-gtk-play` ou `paplay` |
 | Abrir pastas e links | `xdg-open` |

@@ -2,6 +2,11 @@
 
 ## Em desenvolvimento
 
+## 0.3.1 - 2026-12-22
+
+- Gravador de tela no Wayland: os quadros vêm do `wf-recorder` (niri, sway, Hyprland), inclusive pelo Flatpak. Antes a gravação recusava sessões Wayland.
+- Áudio do gravador no Linux: `parecord` com latência de 20 ms; antes, trechos ainda em trânsito se perdiam na pausa e no fim (o áudio saía com metade da duração).
+
 ## 0.3.0 - 2026-12-22
 
 Primeira versão publicada como Framely. As releases v0.2.0–v0.2.4 do ZashCapture foram removidas do GitHub; as seções abaixo desta mantêm o nome antigo.
