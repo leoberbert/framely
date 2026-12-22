@@ -90,21 +90,6 @@ Passo a passo, dependências, compilação a partir do código e desinstalação
 
 No Wayland, o gravador usa o `wf-recorder` (compositores com wlr-screencopy); GNOME e KDE ainda não gravam. A captura rolável exige sessão X11. Atalhos globais no Wayland só funcionam com uma janela X11 em foco. Detalhes por função: [FEATURE_PARITY.md](FEATURE_PARITY.md).
 
-## Pendências
-
-**Linux**
-- Lupa, conta-gotas, mira e régua só existem sobre imagem congelada; falta o modo ao vivo para X11 real.
-- Captura rolável só em sessão X11; gravador no GNOME e KDE (Wayland) depende de PipeWire e do portal de screencast.
-- Atalhos globais no Wayland (portal GlobalShortcuts) e lista de janelas fora de X11/niri/Hyprland/sway.
-- Janela ativa em GNOME e KDE (sem IPC implementado); no niri a captura de janela também vai para a área de transferência.
-- HiDPI, vários monitores e X11 puro sem teste; Hyprland e sway sem teste.
-- Distribuição: `.deb`/`.rpm`, ícone embutido no `.exe` do Windows e assinatura do executável.
-
-**Paridade com a referência**
-- Janelas de configuração das ferramentas de tela, editor de vídeo, escaneamento (WIA), auto-ocultar da barra, testes em 150%/200% de DPI e com vários monitores.
-
-Mais em [FEATURE_PARITY.md](FEATURE_PARITY.md), [PENDENCIAS_PARIDADE.md](PENDENCIAS_PARIDADE.md) e [ROADMAP.md](ROADMAP.md).
-
 ## Desenvolvimento
 
 ```bash
