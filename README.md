@@ -37,8 +37,10 @@ Framely foi reconstruído de forma independente a partir de evidências funciona
 |  |  |
 | --- | --- |
 | 🎯 **Captura completa** | Tela inteira, desktop virtual, janela ativa, janela/objeto por clique, retângulo, mão livre, tamanho fixo, rolagem e repetição da última captura. |
-| 🪟 **Seletor do compositor** | No Niri, os botões de janela destacam em vermelho a janela que será capturada; janelas translúcidas saem com o fundo visível. |
+| 📜 **Captura rolável** | Clique na página e o Framely rola até o fim e junta tudo em uma imagem; cabeçalhos e barras laterais fixos aparecem uma vez só. No Wayland, validada no Niri. |
+| 🟥 **Seleção em vermelho** | A região selecionada aparece com moldura vermelha; no Niri, a janela sob o cursor também, antes do clique. |
 | ✏️ **Editor de imagens** | Desenho, formas, texto, numeração, pixelização, recorte, rotação, redimensionamento, borda, marca d'água, desfazer/refazer e abas. |
+| ✋ **Mão no editor** | Amplie, reduza e mova a captura com o mouse, direto no ponto que interessa. |
 | 🔎 **Ferramentas de tela** | Lupa, conta-gotas, mira e régua sobre uma imagem congelada da tela. |
 | 🎥 **Gravador** | AVI MJPEG com áudio opcional do microfone; em X11 e, pelo `wf-recorder`, no niri, sway e Hyprland. |
 | 📦 **Pacotes** | AUR, AppImage, Flatpak e zip portátil para Windows, todos gerados e verificados pelo CI. |
@@ -70,6 +72,27 @@ Passo a passo, dependências, compilação a partir do código e desinstalação
 - No campo **Modelo** das configurações, use `$Y-$M-$D_$H$N$S` para data e hora locais ou `ScreenShot#####` para sequência `ScreenShot00001`, `ScreenShot00002` etc. Campo vazio conserva o esquema antigo de nomes. Não use separadores de diretório no modelo.
 - No editor, passe o mouse sobre os botões para ver os atalhos.
 
+### Captura rolável
+
+1. Role a página até onde a captura deve começar: ela parte da posição atual, não do topo.
+2. Clique no botão de rolagem da barra e depois na janela, que precisa caber inteira na tela.
+3. O Framely rola até o fim do conteúdo e abre o destino escolhido. `Esc` ou `Espaço` param antes e mantêm o que já foi capturado.
+
+Para capturar só um trecho da janela, use **Rolar apenas uma área…** no menu de saída; no sway e no Hyprland o botão já abre essa seleção. Botões flutuantes sobre a página podem se repetir na imagem.
+
+### Mão no editor
+
+Ative pelo botão **Mão** ou pela tecla `Q`:
+
+| Ação | Resultado |
+| --- | --- |
+| Clique esquerdo | Amplia no ponto clicado |
+| Clique direito | Reduz, até a imagem inteira |
+| Arrastar | Move a imagem |
+| `Shift` + clique esquerdo | Mostra a imagem inteira |
+
+`+` e `-` ampliam e reduzem com qualquer ferramenta.
+
 ### No Linux
 
 - **Niri:** os botões de janela ocultam a barra e destacam em vermelho a janela sob o cursor; clique nela ou pressione `Esc`. A seleção é da janela inteira, não de controles internos. Janelas translúcidas saem com o fundo visível quando estão inteiras na tela. Para recortar uma área qualquer, use **Capturar como aparece na tela…** no menu de saída.
@@ -82,13 +105,13 @@ Passo a passo, dependências, compilação a partir do código e desinstalação
 
 | Ambiente | Estado |
 | --- | --- |
-| **Niri** (Wayland) | ✅ captura de tela inteira, seletor de janela por clique, janelas translúcidas, editor, ferramentas de tela e gravador com `wf-recorder` (validado no 26.04, nativo e Flatpak) |
+| **Niri** (Wayland) | ✅ captura de tela inteira, seletor de janela por clique, janelas translúcidas, editor, ferramentas de tela e gravador com `wf-recorder` (validado no 26.04, nativo e Flatpak); captura rolável validada só na versão nativa |
 | **X11** | ✅ captura direta, lista de janelas e gravador; testes automatizados sob Xvfb, sem validação manual em X11 real |
 | **GNOME / KDE Plasma** (Wayland) | ⚠️ captura por `org.gnome.Shell.Screenshot` ou `spectacle`; janela ativa sem IPC; não exercitados |
 | **Hyprland / sway** | ⚠️ janela ativa por `hyprctl`/`swaymsg` e captura por `grim`; não exercitados |
 | **Windows 10+** | ✅ build e testes no CI; interação visual exige validação manual |
 
-No Wayland, o gravador usa o `wf-recorder` (compositores com wlr-screencopy); GNOME e KDE ainda não gravam. A captura rolável funciona em compositores com wlr-virtual-pointer, wlr-screencopy e layer-shell (validada no niri; sway e Hyprland não testados). No niri, clique no botão de rolagem e na página: a janela inteira é capturada até o fim do conteúdo. Para só um trecho, use **Rolar apenas uma área…** no menu de saída. `Esc` ou `Espaço` param. GNOME, KDE e, em geral, o Flatpak não dão esse acesso. Atalhos globais no Wayland só funcionam com uma janela X11 em foco. Detalhes por função: [FEATURE_PARITY.md](FEATURE_PARITY.md).
+No Wayland, o gravador usa o `wf-recorder` (compositores com wlr-screencopy); GNOME e KDE ainda não gravam. A captura rolável funciona em compositores com wlr-virtual-pointer, wlr-screencopy e layer-shell (validada no niri; sway e Hyprland não testados). GNOME, KDE e, em geral, o Flatpak não dão esse acesso. Atalhos globais no Wayland só funcionam com uma janela X11 em foco. Detalhes por função: [FEATURE_PARITY.md](FEATURE_PARITY.md).
 
 ## Desenvolvimento
 
