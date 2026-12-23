@@ -408,17 +408,17 @@ pub fn install_toolbar_accessibility(hwnd: isize) {
         SetWindowRgn(toolbar, CreateRectRgn(0, 0, 0, 0), 0);
         TOOLBAR_A11Y.store(toolbar as isize, std::sync::atomic::Ordering::Relaxed);
         let labels = [
-            "Open File in Editor",
-            "Capture Active Window",
-            "Capture Window / Object",
-            "Capture Rectangular Region",
-            "Capture Freehand Region",
-            "Capture Full Screen",
-            "Capture Scrolling Window",
-            "Capture Fixed-Size Region",
-            "Screen Recorder",
-            "Output",
-            "Settings",
+            "Abrir arquivo no editor",
+            "Capturar janela ativa",
+            "Capturar janela ou objeto",
+            "Capturar região retangular",
+            "Capturar região à mão livre",
+            "Capturar tela inteira",
+            "Capturar janela com rolagem",
+            "Capturar região de tamanho fixo",
+            "Gravador de tela",
+            "Saída",
+            "Configurações",
         ];
         for (i, label) in labels.iter().enumerate() {
             CreateWindowExW(

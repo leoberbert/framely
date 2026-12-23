@@ -217,6 +217,7 @@ pub fn help_text() -> String {
     lines.push("2 .. 9  zoom de 200% a 900%        Esc  cancelar / fechar o editor".into());
     lines.push("Enter  confirmar o trecho colado        Ctrl+Tab  próxima aba".into());
     lines.push("Espaço ou botão do meio  arrastar a imagem".into());
+    lines.push("Mão (Q)  clique amplia o ponto, botão direito reduz, arraste move, Shift+clique mostra tudo".into());
     lines.join("\n")
 }
 
@@ -498,6 +499,15 @@ impl Workspace {
         m
     }
 
+    /// The hand tool would act on a click at `p` (UI units); it then draws its own pointer.
+    pub fn hand_at(&self, p: Vec2) -> bool {
+        self.ts.tool == Tool::Hand
+            && self.dialog.is_none()
+            && self.modal.is_none()
+            && self.popover.is_none()
+            && self.tabs.get(self.active).is_some_and(|e| e.over_canvas(p))
+    }
+
     // ------------------------------------------------------------------ frame
 
     pub fn frame(&mut self, ui: &mut Ui, st: &mut Settings, hwnd: isize) -> WorkspaceExit {
@@ -539,7 +549,7 @@ impl Workspace {
                 || textstyle::rect(&self.ts.text_panel, canvas).contains(ui.mouse));
         if let Some(e) = self.tabs.get_mut(self.active) {
             let draw_tools = self.ts.draw_open;
-            if !draw_tools && self.ts.tool != Tool::Marquee {
+            if !draw_tools && !matches!(self.ts.tool, Tool::Marquee | Tool::Hand) {
                 self.ts.tool = Tool::Marquee;
             }
             let was_consumed = ui.consumed;
@@ -639,6 +649,23 @@ impl Workspace {
         }
         let modal_exit = self.run_modal(ui, st, hwnd, font.as_ref());
         self.draw_tip(ui);
+        if self.hand_at(ui.mouse) {
+            use editor_icons::HandPointer;
+            let doc = self.tabs.get(self.active);
+            let left = is_mouse_button_down(MouseButton::Left);
+            let pointer = if doc.is_some_and(|e| e.is_dragged(ui.mouse)) {
+                HandPointer::Move
+            } else if is_mouse_button_down(MouseButton::Right)
+                || is_key_down(KeyCode::LeftShift)
+                || is_key_down(KeyCode::RightShift)
+                || (!left && doc.is_some_and(|e| e.just_reduced(ui.time)))
+            {
+                HandPointer::Reduce
+            } else {
+                HandPointer::Enlarge
+            };
+            editor_icons::draw_pointer(ui, pointer, ui.mouse.x, ui.mouse.y);
+        }
 
         // ---- keyboard
         if !modal && !popover {
@@ -968,6 +995,9 @@ impl Workspace {
             if self.ts.draw_open {
                 return Some(Act::Cmd(Cmd::Draw));
             }
+            if self.ts.tool == Tool::Hand {
+                return Some(Act::Cmd(Cmd::Hand));
+            }
             return Some(Act::Cmd(Cmd::Close));
         }
         None
@@ -1108,6 +1138,14 @@ impl Workspace {
             ),
             (TbIcon::ZoomIn, "Ampliar", Cmd::ZoomIn, None, has_doc, false),
             (
+                TbIcon::Hand,
+                "Mão",
+                Cmd::Hand,
+                None,
+                has_doc,
+                has_doc && self.ts.tool == Tool::Hand,
+            ),
+            (
                 TbIcon::Base(Icon::Pen),
                 "Desenhar",
                 Cmd::Draw,
@@ -1205,8 +1243,8 @@ impl Workspace {
                 0.0
             };
         let available = (w - 12.0 - right_w - 6.0).max(0.0);
-        let mut widths = [0.0; 18];
-        let mut labels = [true; 18];
+        let mut widths = [0.0; 19];
+        let mut labels = [true; 19];
         let gap_before = |cmd| matches!(cmd, Cmd::ActualSize | Cmd::Draw | Cmd::Paste);
         for (i, (_, label, cmd, drop, _, _)) in buttons.iter().enumerate() {
             widths[i] = (ui.text_width(label, 11.5) + 12.0).max(50.0)
@@ -2056,6 +2094,15 @@ impl Workspace {
                 }
             }
             // ---------------- view
+            Cmd::Hand => {
+                self.ts.tool = if self.ts.tool == Tool::Hand {
+                    Tool::Marquee
+                } else {
+                    Tool::Hand
+                };
+                self.ts.draw_open = false;
+                self.with_ed(|e| e.finish_text());
+            }
             Cmd::ZoomIn => self.with_ed(|e| e.zoom_step(true)),
             Cmd::ZoomOut => self.with_ed(|e| e.zoom_step(false)),
             Cmd::ActualSize => self.with_ed(|e| e.set_zoom(1.0)),
@@ -2536,6 +2583,9 @@ fn tooltip_name(cmd: Cmd, label: &str) -> String {
     match cmd {
         Cmd::SelShape(_) => "Selecionar área (clique na seta para escolher a forma)".into(),
         Cmd::Draw => "Desenhar texto, linhas e formas".into(),
+        Cmd::Hand => {
+            "Mão: clique amplia, botão direito reduz, arraste move, Shift+clique mostra tudo".into()
+        }
         Cmd::BlurSelection => "Desfocar seleção".into(),
         Cmd::PaintFill => "Pintar a seleção com a cor (seta: escolher a cor)".into(),
         Cmd::ActualSize => "Zoom: tamanho real (seta: lista de zoom)".into(),

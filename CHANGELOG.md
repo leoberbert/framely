@@ -2,6 +2,15 @@
 
 ## Em desenvolvimento
 
+## 0.3.2 - 2026-12-23
+
+- Captura rolável no Wayland. No niri, clique no botão de rolagem e depois na página: a janela inteira é capturada enquanto o conteúdo rola até o fim, a partir da posição atual. `Esc` ou `Espaço` interrompem e mantêm o que já foi capturado. **Rolar apenas uma área…**, no menu de saída, limita a captura a um retângulo; no sway e no Hyprland o botão abre essa seleção. Antes a função recusava sessões Wayland. No X11, a área também pode ser arrastada.
+- Captura rolável: barra de título, cabeçalho e rodapé fixos e barra lateral aparecem uma vez só e não interrompem mais a junção; barras de rolagem e animações também não. Um botão flutuante sobre a página ainda se repete. Se nada rolar, o Framely avisa. No fim da página a captura termina sozinha e abre o destino.
+- Editor: com zoom, a imagem não cobre mais a barra de título.
+- Editor: ferramenta **Mão** (`Q`). Clique em um ponto para vê-lo em tamanho real e, de novo, para ampliar mais; o botão direito reduz; arraste para mover; `Shift`+clique mostra a imagem inteira. O ponteiro mostra uma lupa e, ao arrastar, uma mão.
+- No niri, os botões de janela e de rolagem mostram a tela com a janela sob o cursor destacada em vermelho antes do clique. Na rolagem, arrastar escolhe só uma área. Se a posição das janelas não puder ser determinada, abre o seletor do compositor, como antes.
+- Seleções de região (retângulo, mão livre, tamanho fixo e área de rolagem) aparecem em vermelho, e as dicas da barra estão todas em português.
+
 ## 0.3.1 - 2026-12-22
 
 - Gravador de tela no Wayland: os quadros vêm do `wf-recorder` (niri, sway, Hyprland), inclusive pelo Flatpak. Antes a gravação recusava sessões Wayland.

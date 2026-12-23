@@ -207,6 +207,16 @@ impl Ui {
         self.top
     }
 
+    /// Limit drawing to `area` (UI units, content coordinates) until called with `None`.
+    pub fn clip(&self, area: Option<Rect>) {
+        let s = self.scale;
+        let px = |v: f32| (v * s).round() as i32;
+        // SAFETY: called from the frame loop on the thread that owns the GL context; the
+        // reference does not outlive this statement.
+        let gl = unsafe { get_internal_gl().quad_gl };
+        gl.scissor(area.map(|r| (px(r.x), px(r.y + self.top), px(r.w), px(r.h))));
+    }
+
     // ---------------------------------------------------------- drawing primitives
 
     pub fn rect(&self, x: f32, y: f32, w: f32, h: f32, c: Color) {

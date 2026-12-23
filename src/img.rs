@@ -230,77 +230,169 @@ pub fn mask_polygon(src: &Shot, poly: &[(f32, f32)]) -> Option<Shot> {
     Some(out)
 }
 
-/// Width in pixels (from the left) compared when matching scrolled frames; the rightmost
-/// columns are skipped because scrollbars move and fade between frames.
-fn compared_width(a: &Shot) -> usize {
-    if a.w > 120 {
-        (a.w - 24) as usize
-    } else {
-        a.w as usize
-    }
+/// Differences up to this much per channel are rendering noise.
+const TOLERANCE: u8 = 6;
+
+fn differs(p: &[u8], q: &[u8]) -> bool {
+    p.iter().zip(q).any(|(x, y)| x.abs_diff(*y) > TOLERANCE)
 }
 
-/// Rows match when at most a handful of pixels differ: blinking carets and hover effects
-/// must not defeat the match, while genuinely different text lines differ in many more.
-const NOISE_PIXELS: usize = 4;
+/// Frames are compared in cells one row high and this wide, so whatever does not scroll with the
+/// page (title bar, sidebar, fixed header, scrollbar, animation) only spoils its own cells.
+const CELL: usize = 32;
+/// Cells looked at while searching for the shift.
+const SAMPLES: usize = 4000;
 
-fn rows_equal(a: &Shot, ya: u32, b: &Shot, yb: u32, tol: u8) -> bool {
-    let n = compared_width(a) * 4;
-    let ra = &a.row(ya)[..n];
-    let rb = &b.row(yb)[..n];
-    if tol == 0 {
-        return ra == rb;
-    }
-    let mut bad = 0;
-    for (p, q) in ra.chunks_exact(4).zip(rb.chunks_exact(4)) {
-        if p.iter().zip(q).any(|(x, y)| x.abs_diff(*y) > tol) {
-            bad += 1;
-            if bad > NOISE_PIXELS {
-                return false;
-            }
-        }
-    }
-    true
+fn cell(s: &Shot, c: usize, y: u32) -> &[u8] {
+    let row = s.row(y);
+    &row[c * CELL * 4..((c + 1) * CELL * 4).min(row.len())]
 }
 
-/// How far the content moved between two successive frames of a scrolled view.
-/// Returns `d` (1..h) such that row y of `b` equals row y+d of `a`.
-pub fn find_scroll_shift(a: &Shot, b: &Shot) -> Option<u32> {
-    if a.w != b.w || a.h != b.h || a.h < 8 {
-        return None;
+fn same_cell(p: &[u8], q: &[u8]) -> bool {
+    p == q
+        || !p
+            .chunks_exact(4)
+            .zip(q.chunks_exact(4))
+            .any(|(p, q)| differs(p, q))
+}
+
+/// Flat cells match anywhere and prove nothing.
+fn has_detail(c: &[u8]) -> bool {
+    c.chunks_exact(4).any(|p| differs(p, &c[..4]))
+}
+
+/// The part of the view that scrolls: rows, and which columns of cells.
+#[derive(Clone, Debug, PartialEq, Eq)]
+struct Region {
+    rows: std::ops::Range<u32>,
+    cols: Vec<bool>,
+}
+
+#[derive(Debug, PartialEq, Eq)]
+enum Motion {
+    Still,
+    /// Content moved up by this many rows inside the region.
+    Up(u32, Region),
+    Lost,
+}
+
+/// True when nothing scrolled between two frames; a small animation or a caret may have changed.
+pub fn settled(a: &Shot, b: &Shot) -> bool {
+    motion(a, b, None) == Motion::Still
+}
+
+/// How the content moved between two frames of a view that may be only partly scrollable. Once
+/// the scrolling `region` is known, text standing still in it tells the end of the page from a
+/// large animation.
+fn motion(a: &Shot, b: &Shot, region: Option<&Region>) -> Motion {
+    if (a.w, a.h) != (b.w, b.h) {
+        return Motion::Lost;
     }
-    let h = a.h;
-    let mut best: Option<(u32, f32)> = None;
-    for d in 1..h {
-        let n = h - d;
-        if n < (h / 8).max(4) {
-            break;
-        }
-        let probes = [0, n / 3, n / 2, (n * 2) / 3, n - 1];
-        if !probes.iter().all(|&y| rows_equal(b, y, a, y + d, 6)) {
+    let cells = (a.w as usize).div_ceil(CELL);
+    let (mut changed, mut end) = (0, 0);
+    let mut detailed = Vec::new();
+    for y in 0..a.h {
+        if a.row(y) == b.row(y) {
             continue;
         }
-        let ok = (0..n).filter(|&y| rows_equal(b, y, a, y + d, 6)).count() as f32;
-        let score = ok / n as f32;
-        if score >= 0.9 {
-            match best {
-                Some((_, s)) if s >= score => {}
-                _ => best = Some((d, score)),
-            }
-            if score > 0.995 {
-                break;
+        for c in 0..cells {
+            let now = cell(b, c, y);
+            if !same_cell(cell(a, c, y), now) {
+                changed += 1;
+                end = y + 1;
+                if has_detail(now) {
+                    detailed.push((c, y));
+                }
             }
         }
     }
-    best.map(|b| b.0)
-}
-
-/// True when two frames show the same content (scrollbar margin ignored).
-pub fn same_frame(a: &Shot, b: &Shot) -> bool {
-    if a.w != b.w || a.h != b.h {
-        return false;
+    if changed == 0 {
+        return Motion::Still;
     }
-    (0..a.h).all(|y| rows_equal(a, y, b, y, 6))
+    let step = detailed.len().div_ceil(SAMPLES).max(1);
+    let samples: Vec<_> = detailed.iter().step_by(step).collect();
+    // Each column of cells votes. A wrong shift matches lines that look alike but misses where
+    // they differ, hence the heavy weight of a miss; the limit keeps a column that never moves
+    // with the content, such as a scrollbar, from outvoting the others.
+    let mut best = (0.05, 0);
+    let mut votes = vec![(0i64, 0i64); cells];
+    for d in 1..end {
+        votes.fill((0, 0));
+        for (c, y) in samples.iter().take_while(|(_, y)| y + d < end) {
+            let v = &mut votes[*c];
+            v.0 += 1;
+            v.1 += i64::from(same_cell(cell(b, *c, *y), cell(a, *c, y + d)));
+        }
+        let (mut seen, mut hits, mut score) = (0, 0, 0.0);
+        for (n, h) in &votes {
+            seen += n;
+            hits += h;
+            score += ((h - 4 * (n - h)) as f32).max(*n as f32 / -4.0);
+        }
+        if hits < 8 || hits * 10 < samples.len() as i64 {
+            continue;
+        }
+        // between equals, trust the shift that more of the picture confirms
+        let support = seen as f32 / samples.len() as f32;
+        let score = score / seen as f32 * (0.9 + 0.1 * support);
+        if score > best.0 {
+            best = (score, d);
+        }
+    }
+    let shift = best.1;
+    // Detailed cells of the region that stayed where they were (and do not fit the shift too).
+    let (mut kept, mut seen) = (0, 0);
+    if let Some(r) = region {
+        for y in r.rows.clone() {
+            for c in (0..cells).filter(|c| r.cols[*c]) {
+                let now = cell(b, c, y);
+                if !has_detail(now) {
+                    continue;
+                }
+                seen += 1;
+                let fits = shift > 0 && y + shift < a.h && same_cell(now, cell(a, c, y + shift));
+                kept += usize::from(!fits && same_cell(now, cell(a, c, y)));
+            }
+        }
+    }
+    if shift > 0 {
+        let hits = |c: usize| {
+            samples
+                .iter()
+                .filter(|(sc, y)| {
+                    *sc == c && y + shift < end && same_cell(cell(b, c, *y), cell(a, c, y + shift))
+                })
+                .count()
+        };
+        let moved = |y: &u32| {
+            (0..cells).any(|c| {
+                let old = cell(a, c, *y);
+                has_detail(old)
+                    && !same_cell(old, cell(b, c, *y))
+                    && same_cell(old, cell(b, c, y - shift))
+            })
+        };
+        let first = (shift..end).find(&moved);
+        let last = (shift..end).rev().find(&moved);
+        if let (Some(first), Some(last)) = (first, last) {
+            let hits: Vec<usize> = (0..cells).map(hits).collect();
+            if kept <= hits.iter().sum::<usize>() * step {
+                return Motion::Up(
+                    shift,
+                    Region {
+                        rows: first - shift..last + 1,
+                        cols: hits.iter().map(|n| *n > 0).collect(),
+                    },
+                );
+            }
+        }
+    }
+    // Nothing scrolled, but a clock, a caret or a fading scrollbar may have changed.
+    if changed * 16 < cells * a.h as usize || (kept > 0 && kept * 10 >= seen) {
+        Motion::Still
+    } else {
+        Motion::Lost
+    }
 }
 
 #[derive(Debug, PartialEq, Eq)]
@@ -313,10 +405,14 @@ pub enum Push {
     NoOverlap,
 }
 
-/// Stitches successive frames of a vertically scrolled region into one tall picture.
+/// Stitches successive frames of a vertically scrolled view into one tall picture. What stays
+/// put appears once: the top of the first frame above the content, the bottom of the last frame
+/// (status bar, fixed footer) below it.
 pub struct Stitcher {
-    pub out: Shot,
+    out: Shot,
     last: Shot,
+    /// The part that scrolls, as first seen moving; what is below its rows is fixed.
+    region: Option<Region>,
 }
 
 impl Stitcher {
@@ -324,22 +420,85 @@ impl Stitcher {
         Self {
             out: first.clone(),
             last: first,
+            region: None,
         }
     }
+
+    pub fn height(&self) -> u32 {
+        self.out.h
+    }
+
     pub fn push(&mut self, frame: Shot) -> Push {
-        if same_frame(&self.last, &frame) {
-            return Push::Same;
-        }
-        let Some(d) = find_scroll_shift(&self.last, &frame) else {
-            return Push::NoOverlap;
+        let (shift, now) = match motion(&self.last, &frame, self.region.as_ref()) {
+            Motion::Still => return Push::Same,
+            Motion::Lost => return Push::NoOverlap,
+            Motion::Up(shift, now) => (shift, now),
         };
-        let add = frame
-            .crop(0, (frame.h - d) as i32, frame.w as i32, d as i32)
-            .unwrap();
-        self.out.rgba.extend_from_slice(&add.rgba);
-        self.out.h += d;
+        let top = now.rows.start;
+        let bottom = self.region.as_ref().unwrap_or(&now).rows.end;
+        if shift >= bottom {
+            return Push::NoOverlap;
+        }
+        if self.region.is_none() {
+            self.region = Some(now);
+            self.out.h = bottom;
+            self.out
+                .rgba
+                .truncate(bottom as usize * self.out.w as usize * 4);
+        }
+        let row = frame.w as usize * 4;
+        let start = self.out.rgba.len();
+        self.out
+            .rgba
+            .extend_from_slice(&frame.rgba[(bottom - shift) as usize * row..bottom as usize * row]);
+        self.out.h += shift;
+        blank_fixed_columns(&self.last, &frame, top..bottom, &mut self.out.rgba[start..]);
         self.last = frame;
-        Push::Added(d)
+        Push::Added(shift)
+    }
+
+    pub fn finish(mut self) -> Shot {
+        if let Some(region) = &self.region {
+            let bottom = region.rows.end;
+            let rest = bottom as usize * self.last.w as usize * 4;
+            self.out.rgba.extend_from_slice(&self.last.rgba[rest..]);
+            self.out.h += self.last.h - bottom;
+        }
+        self.out
+    }
+}
+
+/// A sidebar that does not scroll is complete in the first frame; in the rows added below it only
+/// its background continues, instead of a repeated slice of it. `moving` are the scrolling rows.
+fn blank_fixed_columns(a: &Shot, b: &Shot, moving: std::ops::Range<u32>, added: &mut [u8]) {
+    let row = a.w as usize * 4;
+    let rows = added.len() / row;
+    let (top, bottom) = (moving.start as usize, moving.end as usize);
+    for x in (0..row).step_by(4) {
+        let px = |s: &[u8], y: usize| -> [u8; 4] {
+            let i = y * row + x;
+            [s[i], s[i + 1], s[i + 2], s[i + 3]]
+        };
+        let first = px(added, 0);
+        // Evenly spaced content (bullets, checkboxes) also looks still, but fits the shift.
+        let scrolls = |y: usize| !differs(&px(&a.rgba, y + rows), &px(&b.rgba, y));
+        if (1..rows).all(|y| px(added, y) == first)
+            || (top..bottom).any(|y| differs(&px(&a.rgba, y), &px(&b.rgba, y)))
+            || (top..bottom.saturating_sub(rows)).all(scrolls)
+        {
+            continue;
+        }
+        let mut seen = std::collections::HashMap::new();
+        for y in 0..rows {
+            *seen.entry(px(added, y)).or_insert(0u32) += 1;
+        }
+        let back = seen
+            .into_iter()
+            .max_by_key(|(color, n)| (*n, *color))
+            .map_or(first, |(color, _)| color);
+        for line in added.chunks_exact_mut(row) {
+            line[x..x + 4].copy_from_slice(&back);
+        }
     }
 }
 
@@ -552,11 +711,9 @@ mod tests {
     fn stitch_finds_shift() {
         let a = gradient(40, 60, 0);
         let b = gradient(40, 60, 25);
-        assert_eq!(find_scroll_shift(&a, &b), Some(25));
         let mut st = Stitcher::new(a);
         assert_eq!(st.push(b), Push::Added(25));
-        assert_eq!(st.out.h, 85);
-        assert_eq!(st.out.rgba, gradient(40, 85, 0).rgba);
+        assert_eq!(st.finish().rgba, gradient(40, 85, 0).rgba);
     }
 
     #[test]
@@ -597,17 +754,104 @@ mod tests {
         let mut y = step;
         while y + view_h <= page.h {
             let mut f = page.crop(0, y as i32, 200, view_h as i32).unwrap();
-            f.set(10, 30, [255, 255, 255, 255]); // blinking caret
+            f.set(10, 30, [255, 255, 255, 255]); // blinking caret, scrolled away afterwards
             f.set(10, 31, [255, 255, 255, 255]);
             assert_eq!(st.push(f), Push::Added(step));
             y += step;
         }
         assert_eq!(
-            st.out.rgba,
+            st.finish().rgba,
             page.crop(0, 0, 200, (y - step + view_h) as i32)
                 .unwrap()
                 .rgba
         );
+    }
+
+    #[test]
+    fn stitch_survives_overlay_scrollbar_inside_the_region() {
+        let page = text_page(40);
+        let view = |y: u32, bar: Option<u32>| {
+            let mut f = page.crop(0, y as i32, 200, 120).unwrap();
+            if let Some(top) = bar {
+                for by in top..top + 40 {
+                    for x in 100..108 {
+                        f.set(x, by, [90, 120, 200, 255]);
+                    }
+                }
+            }
+            f
+        };
+        let mut st = Stitcher::new(view(0, None));
+        assert_eq!(st.push(view(36, Some(10))), Push::Added(36));
+        assert_eq!(st.push(view(72, Some(22))), Push::Added(36));
+        // the bar fading out is not movement
+        assert_eq!(st.push(view(72, None)), Push::Same);
+    }
+
+    /// A browser-like window: fixed title and status rows, a fixed sidebar with text, a floating
+    /// button and an animated icon around a scrolling page.
+    #[test]
+    fn stitch_keeps_fixed_window_parts_once() {
+        let page = text_page(80);
+        let ink = [250, 90, 90, 255];
+        let frame = |y: u32, tick: u32| {
+            let mut f = Shot::filled(300, 260, [50, 50, 60, 255]);
+            for x in (4..90).step_by(3) {
+                for line in (45..230).step_by(15) {
+                    f.set(x, line, ink); // sidebar
+                }
+                f.set(x, 10, ink); // title
+                f.set(x, 250, ink); // status bar
+            }
+            for py in 0..200 {
+                for px in 0..200 {
+                    f.set(100 + px, 40 + py, page.px(px, y + py));
+                }
+            }
+            for i in 0..100 {
+                f.set(270 + i % 10, 200 + i / 10, ink); // floating button
+                f.set(280 + i % 10, 5 + i / 10, [tick as u8 * 60, 0, 0, 255]);
+            }
+            f
+        };
+        let mut st = Stitcher::new(frame(0, 0));
+        assert_eq!(st.push(frame(0, 1)), Push::Same, "only the icon moved");
+        for i in 1..=5 {
+            assert_eq!(st.push(frame(i * 96, i % 4)), Push::Added(96));
+        }
+        let out = st.finish();
+        assert_eq!(out.h, 260 + 5 * 96);
+        let count = |x: u32| (0..out.h).filter(|y| out.px(x, *y) == ink).count();
+        assert_eq!(count(4), 15, "title, sidebar and status bar appear once");
+        for y in 0..200 + 5 * 96 {
+            assert_eq!(out.px(120, 40 + y), page.px(20, y), "page row {y}");
+        }
+    }
+
+    /// A wide video or banner at the end of the page must neither hide the last step nor keep
+    /// the capture going at the end of the page.
+    #[test]
+    fn stitch_reaches_the_end_beside_a_large_animation() {
+        let mut page = text_page(60);
+        let cut = page.h - 50;
+        let frame = |page: &mut Shot, y: u32, tick: u32| {
+            for py in cut..page.h {
+                for px in 0..160 {
+                    let v = (px * 7 + py * 13 + tick * 91) ^ (px * py + tick * 57);
+                    page.set(px, py, [v as u8, (v * 3) as u8, (v * 5) as u8, 255]);
+                }
+            }
+            page.crop(0, y as i32, 200, 160).unwrap()
+        };
+        let mut st = Stitcher::new(frame(&mut page, 0, 0));
+        let mut y = 0;
+        while y < page.h - 160 {
+            let d = (page.h - 160 - y).min(72);
+            y += d;
+            assert_eq!(st.push(frame(&mut page, y, y)), Push::Added(d), "at {y}");
+        }
+        assert_eq!(st.push(frame(&mut page, y, 5000)), Push::Same);
+        assert_eq!(st.finish().h, page.h);
     }
 
     #[test]

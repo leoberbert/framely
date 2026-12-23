@@ -85,11 +85,11 @@ Ainda não equivalente: gravador gera AVI MJPEG (+ áudio PCM), não WMV, e não
 | Recurso no Linux | Status |
 |---|---|
 | Captura de tela inteira/região/livre, destinos editor, área de transferência, arquivo, impressora (CUPS) | Implementado; área de transferência de imagem, impressão e captura X11 direta ainda sem teste manual |
-| Captura de janela pelo botão “Janela ativa” | No Niri, oculta a barra e permite clicar na janela de origem; fora do Niri, mantém a captura da janela ativa |
+| Captura de janela pelo botão “Janela ativa” | No Niri, oculta a barra e destaca em vermelho a janela sob o cursor (posição calculada pelo IPC e pelo `gaps` da configuração; sem ela, usa o seletor do compositor; `gaps` por monitor não é considerado); fora do Niri, mantém a captura da janela ativa |
 | Captura de janela/objeto | No Niri, usa o mesmo seletor visual de janela inteira. Nas demais sessões Linux, seleciona apenas janelas listadas por X11/EWMH; sem seleção de controles filhos |
 | Atalhos globais | XGrabKey; no Wayland só com janela X11 em foco (portal GlobalShortcuts não implementado) |
 | Gravador | X11 direto; no Wayland, quadros do `wf-recorder` (wlr-screencopy), validado no niri 26.04 com os testes reais do gravador, incluindo pausa e áudio. GNOME e KDE recusam com mensagem (exigiria PipeWire/portal) |
-| Captura rolável | Só sessão X11 (sem teste em X11 real); no Wayland recusa com mensagem |
+| Captura rolável | No niri, clique na janela (inteira, incluindo partes fixas) ou área arrastada pelo menu de saída; sway e Hyprland, só área. `scroll_wayland.rs` usa wlr-virtual-pointer, wlr-screencopy e layer-shell. Validada em niri 26.04 aninhado com GTK 4, Firefox (cabeçalho fixo, barra lateral, botão animado) e kitty; Esc interrompe. Começa na posição atual, não volta ao topo. Botões flutuantes se repetem. A janela precisa caber inteira na tela. Sem teste: sway, Hyprland, escala diferente de 1, vários monitores, monitor girado, X11 real. GNOME, KDE e sandbox sem esses protocolos recusam com mensagem |
 | Lupa, conta-gotas, mira, régua | Sobre imagem congelada da tela, em tela cheia (funciona em X11, Wayland e qualquer gerenciador); não são sobreposições vivas e transparentes a cliques como no Windows; estilos, atalhos da mira, grips e botões da régua, diálogo do conta-gotas e opções da lupa implementados; sem tela de configuração |
 | Bandeja | StatusNotifierItem (`ksni`) com menu nativo do host; verificado com o host do noctalia (Activate, menu, Configurações, Sair por D-Bus); sem host o ícone não existe e “fechar para a bandeja” minimiza |
 | Posição de janelas | Compositores que posicionam janelas (niri, sway) ignoram a posição pedida |

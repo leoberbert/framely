@@ -37,7 +37,7 @@ Framely foi reconstruído de forma independente a partir de evidências funciona
 |  |  |
 | --- | --- |
 | 🎯 **Captura completa** | Tela inteira, desktop virtual, janela ativa, janela/objeto por clique, retângulo, mão livre, tamanho fixo, rolagem e repetição da última captura. |
-| 🪟 **Seletor do compositor** | No Niri, os botões de janela usam o seletor por clique do próprio compositor; janelas translúcidas saem com o fundo visível. |
+| 🪟 **Seletor do compositor** | No Niri, os botões de janela destacam em vermelho a janela que será capturada; janelas translúcidas saem com o fundo visível. |
 | ✏️ **Editor de imagens** | Desenho, formas, texto, numeração, pixelização, recorte, rotação, redimensionamento, borda, marca d'água, desfazer/refazer e abas. |
 | 🔎 **Ferramentas de tela** | Lupa, conta-gotas, mira e régua sobre uma imagem congelada da tela. |
 | 🎥 **Gravador** | AVI MJPEG com áudio opcional do microfone; em X11 e, pelo `wf-recorder`, no niri, sway e Hyprland. |
@@ -72,7 +72,7 @@ Passo a passo, dependências, compilação a partir do código e desinstalação
 
 ### No Linux
 
-- **Niri:** os dois botões de janela ocultam a barra e abrem o seletor do compositor; clique na janela desejada ou pressione `Esc`. A seleção é da janela inteira, não de controles internos. Janelas translúcidas saem com o fundo visível quando estão inteiras na tela. Para recortar uma área qualquer, use **Capturar como aparece na tela…** no menu de saída.
+- **Niri:** os botões de janela ocultam a barra e destacam em vermelho a janela sob o cursor; clique nela ou pressione `Esc`. A seleção é da janela inteira, não de controles internos. Janelas translúcidas saem com o fundo visível quando estão inteiras na tela. Para recortar uma área qualquer, use **Capturar como aparece na tela…** no menu de saída.
 - **Sessões Wayland:** a janela do Framely usa XWayland. Submenus da barra abrem na mesma coluna, com **Voltar** ou `Esc` para retornar.
 - **Lupa, conta-gotas, mira e régua** congelam uma imagem da tela, abrem em tela cheia e medem sobre ela; `Esc` fecha.
 - **Bandeja:** usa StatusNotifierItem (KDE, waybar, noctalia, GNOME com a extensão AppIndicator). Sem um host desse protocolo não há ícone e “fechar para a bandeja” apenas minimiza.
@@ -88,7 +88,7 @@ Passo a passo, dependências, compilação a partir do código e desinstalação
 | **Hyprland / sway** | ⚠️ janela ativa por `hyprctl`/`swaymsg` e captura por `grim`; não exercitados |
 | **Windows 10+** | ✅ build e testes no CI; interação visual exige validação manual |
 
-No Wayland, o gravador usa o `wf-recorder` (compositores com wlr-screencopy); GNOME e KDE ainda não gravam. A captura rolável exige sessão X11. Atalhos globais no Wayland só funcionam com uma janela X11 em foco. Detalhes por função: [FEATURE_PARITY.md](FEATURE_PARITY.md).
+No Wayland, o gravador usa o `wf-recorder` (compositores com wlr-screencopy); GNOME e KDE ainda não gravam. A captura rolável funciona em compositores com wlr-virtual-pointer, wlr-screencopy e layer-shell (validada no niri; sway e Hyprland não testados). No niri, clique no botão de rolagem e na página: a janela inteira é capturada até o fim do conteúdo. Para só um trecho, use **Rolar apenas uma área…** no menu de saída. `Esc` ou `Espaço` param. GNOME, KDE e, em geral, o Flatpak não dão esse acesso. Atalhos globais no Wayland só funcionam com uma janela X11 em foco. Detalhes por função: [FEATURE_PARITY.md](FEATURE_PARITY.md).
 
 ## Desenvolvimento
 

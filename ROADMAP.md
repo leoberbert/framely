@@ -65,7 +65,8 @@
 - [x] Ícone do aplicativo (`packaging/icons`) e CI.
 - [x] Selecionar por clique a janela de origem no Niri, ocultar a barra antes da seleção e abrir submenus da barra em uma coluna no Wayland.
 - [ ] Modo ao vivo das ferramentas de tela em X11.
-- [ ] PipeWire e portal de screencast (gravador e captura rolável no Wayland); portal GlobalShortcuts.
+- [x] Captura rolável no Wayland por protocolos wlr (niri, sway, Hyprland).
+- [ ] PipeWire e portais (gravador e captura rolável no GNOME e KDE); portal GlobalShortcuts.
 - [ ] Janela ativa em GNOME e KDE; teste em Hyprland, sway, X11 puro, HiDPI e vários monitores.
 - [x] Corrigir a perda de cores/texto preto na substituição de texturas OpenGL; regressão de pixels em `examples/render_regression.rs`.
 - [x] AppImage, Flatpak (Linux) e zip portátil (Windows) publicados por tag (`.github/workflows/release.yml`); pacote AUR enviado em seguida (`.github/workflows/aur.yml`).

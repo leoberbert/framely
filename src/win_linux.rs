@@ -860,16 +860,6 @@ pub fn capture_rect(px: i32, py: i32, w: i32, h: i32, with_cursor: bool) -> Resu
     capture_x11(px, py, w, h, with_cursor)
 }
 
-/// Scrolling capture grabs the screen repeatedly while scrolling another window through XTest,
-/// which only reaches X11 clients.
-pub fn continuous_capture() -> Result<(), String> {
-    if session_is_wayland() {
-        Err("Esta função exige uma sessão X11: no Wayland a captura contínua de tela ainda não é suportada".into())
-    } else {
-        Ok(())
-    }
-}
-
 const WAYLAND_RECORDER_MISSING: &str = "No Wayland, a gravação de tela usa o wf-recorder (niri, sway, Hyprland e outros compositores wlroots). Instale o pacote wf-recorder.";
 
 /// Screen recording: X11 grabs each frame directly; Wayland streams frames from `wf-recorder`.
@@ -1350,7 +1340,7 @@ fn picked_niri_id(data: &[u8], own_pid: u32) -> Result<Option<u64>, String> {
 
 /// Wait for the compositor's pointer grab to return the window actually clicked.
 /// Niri reports cancellation as JSON null.
-pub(crate) fn pick_niri_window(with_cursor: bool) -> Result<Option<Shot>, String> {
+fn pick_niri_id() -> Result<Option<u64>, String> {
     let output = host_command("niri")
         .args(["msg", "--json", "pick-window"])
         .stdin(Stdio::null())
@@ -1362,9 +1352,436 @@ pub(crate) fn pick_niri_window(with_cursor: bool) -> Result<Option<Shot>, String
             String::from_utf8_lossy(&output.stderr).trim()
         ));
     }
-    picked_niri_id(&output.stdout, std::process::id())?
+    picked_niri_id(&output.stdout, std::process::id())
+}
+
+/// Capture the window `target`, or the one the user clicks in the compositor's own picker.
+pub(crate) fn pick_niri_window(
+    target: Option<u64>,
+    with_cursor: bool,
+) -> Result<Option<Shot>, String> {
+    target
+        .map_or_else(pick_niri_id, |id| Ok(Some(id)))?
         .map(|id| niri_window_shot(id, with_cursor))
         .transpose()
+}
+
+/// Size of the window itself, without the shadow it may draw.
+fn niri_window_size(id: u64) -> Option<(f64, f64)> {
+    let all: Vec<NiriWindow> =
+        serde_json::from_slice(&read_from("niri", &["msg", "--json", "windows"])?).ok()?;
+    all.iter()
+        .find(|w| w.id == id)
+        .map(|w| w.layout.window_size)
+}
+
+/// Where the window `target` (or the one the user clicks) is on the screen. Niri does not report the
+/// position of tiled windows, so its picture is looked up in a picture of the screen.
+pub(crate) fn pick_niri_window_rect(target: Option<u64>) -> Result<Option<Rect4>, String> {
+    let Some(id) = target.map_or_else(pick_niri_id, |id| Ok(Some(id)))? else {
+        return Ok(None);
+    };
+    // Focusing scrolls a partly hidden column into view.
+    let _ = host_command("niri")
+        .args(["msg", "action", "focus-window", "--id", &id.to_string()])
+        .stdin(Stdio::null())
+        .status();
+    std::thread::sleep(Duration::from_millis(400));
+    let window = niri_window_picture(id, false)?;
+    let (screen, v) = capture_virtual(false)?;
+    let window = match niri_window_size(id) {
+        Some(size) => {
+            let s = screen.w as f64 / v.2.max(1) as f64;
+            let px = |n: f64| (n * s).round() as u32;
+            without_shadow(window, (px(size.0), px(size.1)))
+        }
+        None => window,
+    };
+    let (x, y) = locate_window(&window, &screen).ok_or(
+        "A janela não está inteira na tela. Aumente o espaço dela ou use “Rolar apenas uma área…” no menu de saída.",
+    )?;
+    let s = v.2 as f64 / screen.w.max(1) as f64;
+    let map = |n: u32| (n as f64 * s).round() as i32;
+    Ok(Some((
+        v.0 + map(x),
+        v.1 + map(y),
+        map(window.w),
+        map(window.h),
+    )))
+}
+
+#[derive(serde::Deserialize)]
+struct NiriWindow {
+    id: u64,
+    app_id: Option<String>,
+    workspace_id: Option<u64>,
+    is_floating: bool,
+    layout: NiriLayout,
+    focus_timestamp: Option<NiriTime>,
+}
+
+#[derive(serde::Deserialize)]
+struct NiriLayout {
+    /// Column and tile in the column, from 1.
+    pos_in_scrolling_layout: Option<(usize, usize)>,
+    tile_size: (f64, f64),
+    window_size: (f64, f64),
+    /// Known for floating windows only.
+    tile_pos_in_workspace_view: Option<(f64, f64)>,
+    window_offset_in_tile: (f64, f64),
+}
+
+#[derive(serde::Deserialize, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+struct NiriTime {
+    secs: u64,
+    nanos: u32,
+}
+
+#[derive(serde::Deserialize)]
+struct NiriWorkspace {
+    id: u64,
+    output: Option<String>,
+    is_active: bool,
+}
+
+#[derive(serde::Deserialize)]
+struct NiriOutput {
+    logical: Option<NiriLogical>,
+}
+
+#[derive(serde::Deserialize)]
+struct NiriLogical {
+    x: i32,
+    y: i32,
+    width: i32,
+    height: i32,
+}
+
+impl NiriWindow {
+    fn at(&self, tile: (f64, f64)) -> Rect4 {
+        let l = &self.layout;
+        (
+            (tile.0 + l.window_offset_in_tile.0).round() as i32,
+            (tile.1 + l.window_offset_in_tile.1).round() as i32,
+            l.window_size.0.round() as i32,
+            l.window_size.1.round() as i32,
+        )
+    }
+}
+
+/// Positions of the tiled windows of one workspace, relative to its output, from the tile
+/// position of one of them: columns stand side by side, tiles of a column below each other.
+fn niri_tiles(
+    windows: &[&NiriWindow],
+    anchor: &NiriWindow,
+    tile: (f64, f64),
+    gap: f64,
+    output: (f64, f64),
+) -> Vec<(u64, Rect4)> {
+    let mut columns: std::collections::BTreeMap<usize, Vec<&NiriWindow>> = Default::default();
+    for w in windows {
+        if let Some((c, _)) = w.layout.pos_in_scrolling_layout {
+            columns.entry(c).or_default().push(w);
+        }
+    }
+    for tiles in columns.values_mut() {
+        tiles.sort_by_key(|w| w.layout.pos_in_scrolling_layout);
+        let height: f64 = tiles.iter().map(|w| w.layout.tile_size.1).sum();
+        if tiles.len() > 1 && height > output.1 {
+            // tabbed: all tiles share one place and the last used one is in front
+            let front = tiles.iter().max_by_key(|w| w.focus_timestamp).copied();
+            tiles.retain(|w| front.is_some_and(|f| f.id == w.id));
+        }
+    }
+    let Some((anchor_col, _)) = anchor.layout.pos_in_scrolling_layout else {
+        return Vec::new();
+    };
+    let width = |tiles: &[&NiriWindow]| {
+        tiles
+            .iter()
+            .map(|w| w.layout.tile_size.0)
+            .fold(0.0, f64::max)
+    };
+    let before = |tiles: &[&NiriWindow], id: u64| {
+        tiles
+            .iter()
+            .take_while(|w| w.id != id)
+            .map(|w| w.layout.tile_size.1 + gap)
+            .sum::<f64>()
+    };
+    let left: f64 = columns
+        .range(..anchor_col)
+        .map(|(_, t)| width(t) + gap)
+        .sum();
+    // A window maximized to the edges has no gaps around it, only panels.
+    let to_edges = |w: &NiriWindow| w.layout.tile_size.0 >= output.0;
+    let top = if to_edges(anchor) {
+        tile.1 + gap
+    } else {
+        tile.1
+            - columns
+                .get(&anchor_col)
+                .map_or(0.0, |t| before(t, anchor.id))
+    };
+    let mut x = tile.0 - left;
+    let mut out = Vec::new();
+    for tiles in columns.values() {
+        for w in tiles {
+            // a fullscreen window ignores panels and gaps
+            let y = if w.layout.tile_size.1 >= output.1 {
+                0.0
+            } else if to_edges(w) {
+                top - gap
+            } else {
+                top + before(tiles, w.id)
+            };
+            out.push((w.id, w.at((x, y))));
+        }
+        x += width(tiles) + gap;
+    }
+    out
+}
+
+/// `gaps` of the niri layout configuration, following `include` lines. The IPC does not tell it.
+fn niri_gap() -> f64 {
+    fn scan(path: &Path, depth: u8, gap: &mut f64) {
+        let Ok(text) = std::fs::read_to_string(path) else {
+            return;
+        };
+        for line in text.lines().map(str::trim) {
+            let mut words = line.split([' ', '\t', ';']).filter(|w| !w.is_empty());
+            match words.next() {
+                Some("gaps") => {
+                    if let Some(g) = words.next().and_then(|g| g.parse().ok()) {
+                        *gap = g;
+                    }
+                }
+                Some("include") if depth < 8 => {
+                    if let (Some(name), Some(dir)) = (line.split('"').nth(1), path.parent()) {
+                        scan(&dir.join(name), depth + 1, gap);
+                    }
+                }
+                _ => {}
+            }
+        }
+    }
+    let path = std::env::var_os("NIRI_CONFIG").map_or_else(
+        || {
+            // The Flatpak has its own XDG_CONFIG_HOME; niri runs on the host.
+            std::env::var_os("XDG_CONFIG_HOME")
+                .filter(|_| !in_flatpak())
+                .map_or_else(|| home().join(".config"), PathBuf::from)
+                .join("niri/config.kdl")
+        },
+        PathBuf::from,
+    );
+    let mut gap = 16.0;
+    scan(&path, 0, &mut gap);
+    gap
+}
+
+/// The first of `windows` found in the picture of the screen, with its top-left corner there.
+fn locate_any<'a>(
+    windows: &[&'a NiriWindow],
+    output_h: f64,
+    scale: f64,
+    screen: &Shot,
+) -> Result<Option<(&'a NiriWindow, (i32, i32))>, String> {
+    // a fullscreen window does not tell where the others are: last resort
+    let (tiled, full): (Vec<&NiriWindow>, Vec<&NiriWindow>) = windows
+        .iter()
+        .copied()
+        .partition(|w| w.layout.tile_size.1 < output_h);
+    let mut pictures = Vec::new();
+    for w in tiled.into_iter().chain(full) {
+        let picture = niri_window_picture(w.id, false)?;
+        let size = w.layout.window_size;
+        let size = (
+            (size.0 * scale).round() as u32,
+            (size.1 * scale).round() as u32,
+        );
+        let picture = without_shadow(picture, size);
+        if let Some((x, y)) = locate_window(&picture, screen) {
+            return Ok(Some((w, (x as i32, y as i32))));
+        }
+        pictures.push((w, picture));
+    }
+    if windows.is_empty() {
+        return Ok(None);
+    }
+    // every column is partly scrolled out of the screen
+    pictures
+        .iter()
+        .find_map(|(w, p)| Some((*w, locate_cut_window(p, screen)?)))
+        .map(Some)
+        .ok_or_else(|| "As janelas não foram localizadas na tela".into())
+}
+
+/// Applications that draw their own shadow deliver a picture larger than the window. Returns the
+/// window alone, `size` pixels.
+fn without_shadow(picture: Shot, size: (u32, u32)) -> Shot {
+    let (w, h) = size;
+    if picture.w <= w && picture.h <= h {
+        return picture;
+    }
+    let span = |len: u32, solid: &dyn Fn(u32) -> bool| {
+        let first = (0..len).find(|i| solid(*i))?;
+        let last = (0..len).rev().find(|i| solid(*i))?;
+        Some((first, last + 1 - first))
+    };
+    let (mx, my) = (picture.w / 2, picture.h / 2);
+    // the shadow is fainter than the window: find the strength that leaves exactly its size
+    let corner = (32..=255u8).step_by(8).find_map(|min| {
+        let (x, sw) = span(picture.w, &|x| picture.px(x, my)[3] >= min)?;
+        let (y, sh) = span(picture.h, &|y| picture.px(mx, y)[3] >= min)?;
+        (sw.abs_diff(w) <= 1 && sh.abs_diff(h) <= 1).then_some((x, y))
+    });
+    let (x, y) = corner.unwrap_or((
+        picture.w.saturating_sub(w) / 2,
+        picture.h.saturating_sub(h) / 2,
+    ));
+    picture
+        .crop(x as i32, y as i32, w as i32, h as i32)
+        .unwrap_or(picture)
+}
+
+/// Like `locate_window` for a window partly outside the screen on the left or right. Only opaque
+/// pixels beside a change of colour are compared: they are distinctive enough for a part.
+fn locate_cut_window(win: &Shot, screen: &Shot) -> Option<(i32, i32)> {
+    const MIN_VISIBLE: i32 = 48;
+    if win.h > screen.h {
+        return None;
+    }
+    let mut edges = Vec::new();
+    for y in 0..win.h {
+        for x in 1..win.w {
+            let (p, q) = (win.px(x, y), win.px(x - 1, y));
+            if p[3] == 255 && q[3] == 255 && (0..3).any(|c| p[c].abs_diff(q[c]) > 24) {
+                edges.push((x as i32, y as i32, p));
+            }
+        }
+    }
+    let step = (edges.len() / 4000).max(1);
+    let samples: Vec<_> = edges.into_iter().step_by(step).collect();
+    let (sw, ww) = (screen.w as i32, win.w as i32);
+    let mut best = (0.15, None);
+    for ox in (MIN_VISIBLE - ww)..=(sw - MIN_VISIBLE) {
+        let seen: Vec<_> = samples
+            .iter()
+            .filter(|(x, _, _)| (0..sw).contains(&(x + ox)))
+            .collect();
+        if seen.len() < 40 {
+            continue;
+        }
+        for oy in 0..=(screen.h - win.h) as i32 {
+            let limit = (seen.len() as f32 * best.0) as usize;
+            let mut bad = 0;
+            for (x, y, p) in &seen {
+                let q = screen.px((x + ox) as u32, (y + oy) as u32);
+                if (0..3).any(|c| p[c].abs_diff(q[c]) > 6) {
+                    bad += 1;
+                    if bad > limit {
+                        break;
+                    }
+                }
+            }
+            let share = bad as f32 / seen.len() as f32;
+            if share < best.0 {
+                best = (share, Some((ox, oy)));
+            }
+        }
+    }
+    best.1
+}
+
+/// The screen as it is now and the windows on it, front first, for choosing one.
+pub(crate) struct NiriScreen {
+    pub shot: Shot,
+    pub rect: Rect4,
+    pub windows: Vec<(u64, Rect4)>,
+}
+
+/// Niri reports sizes and order of tiled windows but not where the view is scrolled to, so the
+/// last focused window of each workspace is looked up in the picture of the screen and the
+/// others are placed around it.
+pub(crate) fn niri_screen() -> Result<NiriScreen, String> {
+    fn ask<T: serde::de::DeserializeOwned>(what: &str) -> Result<T, String> {
+        let data = read_from("niri", &["msg", "--json", what])
+            .ok_or_else(|| format!("O niri não respondeu ({what})"))?;
+        serde_json::from_slice(&data).map_err(|e| format!("Resposta do niri ({what}): {e}"))
+    }
+    let (shot, rect) = capture_virtual(false)?;
+    let all: Vec<NiriWindow> = ask("windows")?;
+    let workspaces: Vec<NiriWorkspace> = ask("workspaces")?;
+    let outputs: HashMap<String, NiriOutput> = ask("outputs")?;
+    let logical = || outputs.values().filter_map(|o| o.logical.as_ref());
+    let left = logical().map(|l| l.x).min().unwrap_or(0);
+    let top = logical().map(|l| l.y).min().unwrap_or(0);
+    let width = logical().map(|l| l.x + l.width).max().unwrap_or(0) - left;
+    if width <= 0 {
+        return Err("O niri não informou o tamanho das telas".into());
+    }
+    let to_shot = shot.w as f64 / width as f64;
+    let to_x11 = rect.2 as f64 / width as f64;
+    let gap = niri_gap();
+    let mut windows = Vec::new();
+    for ws in workspaces.iter().filter(|w| w.is_active) {
+        let Some(out) = ws
+            .output
+            .as_ref()
+            .and_then(|o| outputs.get(o))
+            .and_then(|o| o.logical.as_ref())
+        else {
+            continue;
+        };
+        let origin = (out.x - left, out.y - top);
+        let mut here: Vec<&NiriWindow> = all
+            .iter()
+            .filter(|w| w.workspace_id == Some(ws.id))
+            .filter(|w| w.app_id.as_deref() != Some(WM_CLASS))
+            .collect();
+        here.sort_by_key(|w| std::cmp::Reverse(w.focus_timestamp));
+        let mut found: Vec<(u64, Rect4)> = here
+            .iter()
+            .filter(|w| w.is_floating)
+            .filter_map(|w| Some((w.id, w.at(w.layout.tile_pos_in_workspace_view?))))
+            .collect();
+        here.retain(|w| !w.is_floating);
+        let size = (out.width as f64, out.height as f64);
+        if let Some((anchor, (x, y))) = locate_any(&here, size.1, to_shot, &shot)? {
+            let offset = anchor.layout.window_offset_in_tile;
+            let tile = (
+                x as f64 / to_shot - origin.0 as f64 - offset.0,
+                y as f64 / to_shot - origin.1 as f64 - offset.1,
+            );
+            found.extend(niri_tiles(&here, anchor, tile, gap, size));
+        }
+        let screen = (0, 0, out.width, out.height);
+        for (id, r) in found {
+            // the part on this output is what the user can point at
+            let Some(r) = intersect(r, screen) else {
+                continue;
+            };
+            let scale = |v: i32| (v as f64 * to_x11).round() as i32;
+            windows.push((
+                id,
+                (
+                    rect.0 + scale(origin.0 + r.0),
+                    rect.1 + scale(origin.1 + r.1),
+                    scale(r.2),
+                    scale(r.3),
+                ),
+            ));
+        }
+    }
+    if windows.is_empty() {
+        return Err("Nenhuma janela na tela".into());
+    }
+    Ok(NiriScreen {
+        shot,
+        rect,
+        windows,
+    })
 }
 
 fn sway_focused(node: &serde_json::Value) -> Option<(bool, Rect4)> {
@@ -1431,7 +1848,7 @@ fn start_focus_tracker() {
 }
 
 /// niri renders the window itself (no screen grab, so it also works when it is off-screen).
-fn niri_window_shot(id: u64, with_cursor: bool) -> Result<Shot, String> {
+fn niri_window_picture(id: u64, with_cursor: bool) -> Result<Shot, String> {
     let path = exchange_dir().join(format!("framely-window-{}.png", std::process::id()));
     let _ = std::fs::remove_file(&path);
     let ok = host_command("niri")
@@ -1471,7 +1888,12 @@ fn niri_window_shot(id: u64, with_cursor: bool) -> Result<Shot, String> {
         std::thread::sleep(std::time::Duration::from_millis(50));
     };
     let _ = std::fs::remove_file(&path);
-    let shot = shot?;
+    shot
+}
+
+/// The picked window as a finished capture.
+fn niri_window_shot(id: u64, with_cursor: bool) -> Result<Shot, String> {
+    let shot = niri_window_picture(id, with_cursor)?;
     if shot.rgba.chunks_exact(4).all(|p| p[3] == 255) {
         return Ok(shot);
     }
@@ -1479,7 +1901,12 @@ fn niri_window_shot(id: u64, with_cursor: bool) -> Result<Shot, String> {
     // background included, instead of a transparent image that editors draw as a checkerboard.
     Ok(capture_virtual(false)
         .ok()
-        .and_then(|(screen, _)| window_as_on_screen(&shot, &screen))
+        .and_then(|(screen, v)| {
+            let s = screen.w as f64 / v.2.max(1) as f64;
+            let (w, h) = niri_window_size(id)?;
+            let px = |n: f64| (n * s).round() as u32;
+            window_as_on_screen(&without_shadow(shot.clone(), (px(w), px(h))), &screen)
+        })
         .unwrap_or(shot))
 }
 
@@ -2120,7 +2547,7 @@ pub fn clipboard_set_text(text: &str) -> Result<(), String> {
 // ---------------------------------------------------------------- status notice
 
 /// The Win32 notice strip has no portable equivalent (a click-through, capture-excluded window);
-/// scroll capture simply runs without it on Linux.
+/// scroll capture runs without it on X11 (`scroll_wayland.rs` draws its own on Wayland).
 pub struct Notice;
 
 impl Notice {
@@ -2665,6 +3092,126 @@ impl Tray {
 impl Drop for Tray {
     fn drop(&mut self) {
         self.handle.shutdown().wait();
+    }
+}
+
+#[cfg(test)]
+mod niri_layout_tests {
+    use super::*;
+
+    fn window(id: u64, column: usize, tile: usize, w: f64, h: f64) -> NiriWindow {
+        NiriWindow {
+            id,
+            app_id: None,
+            workspace_id: Some(1),
+            is_floating: false,
+            layout: NiriLayout {
+                pos_in_scrolling_layout: Some((column, tile)),
+                tile_size: (w, h),
+                window_size: (w - 4.0, h - 4.0),
+                tile_pos_in_workspace_view: None,
+                window_offset_in_tile: (2.0, 2.0),
+            },
+            focus_timestamp: Some(NiriTime { secs: id, nanos: 0 }),
+        }
+    }
+
+    #[test]
+    fn tiles_are_placed_around_the_located_one() {
+        let ws = [
+            window(1, 1, 1, 936.0, 1009.0),
+            window(2, 2, 1, 600.0, 400.0),
+            window(3, 2, 2, 600.0, 593.0),
+            window(4, 3, 1, 300.0, 1009.0),
+        ];
+        let all: Vec<&NiriWindow> = ws.iter().collect();
+        // window 3 is the located one; column 1 is partly scrolled out on the left
+        let got = niri_tiles(&all, &ws[2], (500.0, 471.0), 16.0, (1920.0, 1080.0));
+        assert_eq!(
+            got,
+            [
+                (1, (-450, 57, 932, 1005)),
+                (2, (502, 57, 596, 396)),
+                (3, (502, 473, 596, 589)),
+                (4, (1118, 57, 296, 1005)),
+            ]
+        );
+    }
+
+    #[test]
+    fn window_maximized_to_the_edges_starts_above_the_others() {
+        // sizes and positions measured on a real 1920x1080 session with a top panel
+        let mut ws = [
+            window(2, 1, 1, 936.0, 1009.0),
+            window(4, 2, 1, 1920.0, 1041.0),
+            window(6, 3, 1, 936.0, 1009.0),
+        ];
+        for w in &mut ws {
+            w.layout.window_offset_in_tile = (0.0, 0.0);
+            w.layout.window_size = w.layout.tile_size;
+        }
+        let all: Vec<&NiriWindow> = ws.iter().collect();
+        let want = [
+            (2, (16, 55, 936, 1009)),
+            (4, (968, 39, 1920, 1041)),
+            (6, (2904, 55, 936, 1009)),
+        ];
+        let out = (1920.0, 1080.0);
+        assert_eq!(niri_tiles(&all, &ws[0], (16.0, 55.0), 16.0, out), want);
+        assert_eq!(niri_tiles(&all, &ws[1], (968.0, 39.0), 16.0, out), want);
+    }
+
+    /// A window with its own shadow, as GTK draws it, on a screen that shows only part of it.
+    #[test]
+    fn window_with_shadow_is_found_even_when_cut() {
+        let mut window = Shot::filled(200, 120, [40, 44, 52, 255]);
+        for y in 0..120 {
+            for x in 0..200 {
+                if (x * 7 + y * 13 + x * y) % 11 < 4 {
+                    window.set(x, y, [220, (x % 200) as u8, (y * 2) as u8, 255]);
+                }
+            }
+        }
+        let mut picture = Shot::filled(240, 160, [0, 0, 0, 40]);
+        for y in 0..120 {
+            for x in 0..200 {
+                picture.set(x + 20, y + 14, window.px(x, y));
+            }
+        }
+        let got = without_shadow(picture, (200, 120));
+        assert!(got.rgba == window.rgba, "shadow removed exactly");
+        for (ox, oy) in [(60i32, 30u32), (-90, 25), (250, 40)] {
+            let mut screen = Shot::filled(400, 200, [10, 20, 60, 255]);
+            for y in 0..120 {
+                for x in 0..200i32 {
+                    if (0..400).contains(&(x + ox)) {
+                        screen.set((x + ox) as u32, y + oy, window.px(x as u32, y));
+                    }
+                }
+            }
+            assert_eq!(locate_cut_window(&got, &screen), Some((ox, oy as i32)));
+        }
+    }
+
+    /// Prints where the windows of the running niri session are.
+    #[test]
+    #[ignore = "precisa de uma sessão do niri com janelas abertas"]
+    fn real_niri_windows() {
+        let start = Instant::now();
+        let screen = niri_screen().expect("windows located");
+        println!("{:?} em {:?}", screen.windows, start.elapsed());
+    }
+
+    #[test]
+    fn tabbed_column_offers_only_the_front_window() {
+        let ws = [
+            window(1, 1, 1, 900.0, 1000.0),
+            window(9, 1, 2, 900.0, 1000.0),
+            window(2, 2, 1, 900.0, 1000.0),
+        ];
+        let all: Vec<&NiriWindow> = ws.iter().collect();
+        let got = niri_tiles(&all, &ws[2], (932.0, 50.0), 16.0, (1920.0, 1080.0));
+        assert_eq!(got, [(9, (18, 52, 896, 996)), (2, (934, 52, 896, 996))]);
     }
 }
 

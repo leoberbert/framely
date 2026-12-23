@@ -10,6 +10,7 @@ pub enum TbIcon {
     ZoomIn,
     ZoomOut,
     Zoom,
+    Hand,
     Caption,
     Edge,
     Spotlight,
@@ -19,6 +20,48 @@ pub enum TbIcon {
     Print,
     Plus,
     Chevron,
+}
+
+const HAND: [[f32; 4]; 9] = [
+    [-4.0, 2.0, -4.0, -4.5],
+    [-1.3, 0.0, -1.3, -7.0],
+    [1.4, 0.0, 1.4, -7.0],
+    [4.1, 0.0, 4.1, -5.5],
+    [6.6, 2.0, 6.6, -2.5],
+    [6.6, 2.0, 4.0, 7.0],
+    [4.0, 7.0, -2.0, 7.0],
+    [-2.0, 7.0, -7.0, 0.5],
+    [-7.0, 0.5, -4.0, 2.0],
+];
+
+/// What the hand tool would do now, shown in place of the mouse pointer.
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub enum HandPointer {
+    Enlarge,
+    Reduce,
+    Move,
+}
+
+/// Pointer of the hand tool centred on `(x, y)`: black with a thin light edge, so it
+/// also shows on dark pictures.
+pub fn draw_pointer(ui: &Ui, pointer: HandPointer, x: f32, y: f32) {
+    let edge = Color::new(1.0, 1.0, 1.0, 0.85);
+    let black = Color::new(0.0, 0.0, 0.0, 1.0);
+    for (t, c) in [(4.0, edge), (2.2, black)] {
+        let l = |x1: f32, y1: f32, x2: f32, y2: f32| ui.line(x + x1, y + y1, x + x2, y + y2, t, c);
+        if pointer == HandPointer::Move {
+            for [x1, y1, x2, y2] in HAND {
+                l(x1 * 1.5, y1 * 1.5, x2 * 1.5, y2 * 1.5);
+            }
+            continue;
+        }
+        ui.circle_line(x, y, 9.0, t, c);
+        l(6.8, 6.8, 14.0, 14.0);
+        l(-4.0, 0.0, 4.0, 0.0);
+        if pointer == HandPointer::Enlarge {
+            l(0.0, -4.0, 0.0, 4.0);
+        }
+    }
 }
 
 pub fn draw(ui: &Ui, icon: TbIcon, cx: f32, cy: f32, size: f32, c: Color) {
@@ -44,6 +87,11 @@ pub fn draw(ui: &Ui, icon: TbIcon, cx: f32, cy: f32, size: f32, c: Color) {
             }
             if icon == TbIcon::ZoomIn {
                 l(-1.5, -4.0, -1.5, 1.0, acc);
+            }
+        }
+        TbIcon::Hand => {
+            for [x1, y1, x2, y2] in HAND {
+                l(x1, y1, x2, y2, c);
             }
         }
         TbIcon::Caption => {

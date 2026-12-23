@@ -74,6 +74,7 @@ pub enum Cmd {
     BlurSelection,
     Spotlight,
     // View
+    Hand,
     ZoomIn,
     ZoomOut,
     ActualSize,
@@ -157,6 +158,7 @@ const UNITS: &[Cmd] = &[
     Cmd::SharpenBlur,
     Cmd::BlurSelection,
     Cmd::Spotlight,
+    Cmd::Hand,
     Cmd::ZoomIn,
     Cmd::ZoomOut,
     Cmd::ActualSize,
@@ -270,6 +272,7 @@ pub const SHORTCUTS: &[(Cmd, KeyCode, u8)] = &[
     (Cmd::SharpenBlur, KeyCode::U, 0),
     (Cmd::BlurSelection, KeyCode::B, 0),
     (Cmd::Spotlight, KeyCode::O, 0),
+    (Cmd::Hand, KeyCode::Q, 0),
     (Cmd::ZoomIn, KeyCode::Equal, 0),
     (Cmd::ZoomIn, KeyCode::KpAdd, 0),
     (Cmd::ZoomIn, KeyCode::Equal, SHIFT),
@@ -616,6 +619,7 @@ pub fn effects_menu(s: &MenuState) -> Vec<MenuItem> {
 
 pub fn view_menu(s: &MenuState) -> Vec<MenuItem> {
     let mut v = vec![
+        needs_doc(it(Cmd::Hand, "Mão (ampliar e mover)"), s),
         needs_doc(it(Cmd::ZoomIn, "Ampliar"), s),
         needs_doc(it(Cmd::ZoomOut, "Reduzir"), s),
         MenuItem::sep(),

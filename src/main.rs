@@ -18,6 +18,8 @@ mod recorder;
 mod recorder_ui;
 mod ruler;
 mod scroll;
+#[cfg(not(windows))]
+mod scroll_wayland;
 mod selection;
 mod settings;
 mod settings_ui;
@@ -52,6 +54,10 @@ const BAR_H: i32 = 66;
 const TITLE_H: f32 = 24.0;
 const TOOL_W: f32 = 34.0;
 const OUT_W: f32 = 38.0;
+/// Outline of what is about to be captured.
+const SELECTION: Color = Color::new(1.0, 0.12, 0.12, 1.0);
+/// Smallest side of a dragged scrolling area, in captured pixels.
+const MIN_SCROLL_AREA: f32 = 64.0;
 
 fn window_conf() -> Conf {
     Conf {
@@ -86,6 +92,7 @@ const ID_CAPTION: u32 = 302;
 const ID_EDGE: u32 = 303;
 const ID_PREVIEW: u32 = 304;
 const ID_CAPTURE_VISIBLE: u32 = 305;
+const ID_SCROLL_AREA: u32 = 306;
 const ID_SETTINGS: u32 = 400;
 const ID_HELP: u32 = 401;
 const ID_MAGNIFIER: u32 = 402;
@@ -126,6 +133,11 @@ struct Overlay {
     start: Option<Vec2>,
     points: Vec<Vec2>,
     windows: Vec<win::WinInfo>,
+    /// Compositor ids of `windows` (niri), and the one that was clicked.
+    #[cfg(not(windows))]
+    ids: Vec<u64>,
+    #[cfg(not(windows))]
+    picked_id: Option<u64>,
     /// Region chosen for scrolling capture / recording (screen coordinates).
     picked: Option<win::Rect4>,
     fixed: (i32, i32),
@@ -186,7 +198,11 @@ struct App {
     /// Wait for the compositor to remove the host before freezing the desktop.
     overlay_start: Option<(SelectKind, Purpose, f64)>,
     niri_pick: Option<Receiver<Result<Option<Shot>, String>>>,
-    scroll_rx: Option<Receiver<Result<scroll::Outcome, String>>>,
+    /// Niri: the windows on the screen are being located, to choose one for this action.
+    #[cfg(not(windows))]
+    niri_screen: Option<(Action, Receiver<Result<win::NiriScreen, String>>)>,
+    /// A scrolling capture on its worker thread; `None` when the user cancelled the choice.
+    scroll_rx: Option<Receiver<Result<Option<scroll::Outcome>, String>>>,
     workspace: Workspace,
     recorder: RecorderUi,
     /// Keeps the notification icon alive; dropping it removes the icon.
@@ -195,6 +211,8 @@ struct App {
     hidden: bool,
     toolbar_drag: Option<(i32, i32)>,
     cursor: win::Cursor,
+    /// The editor draws its own pointer instead of the system one.
+    own_pointer: bool,
     quit: bool,
     tools: tools::Tools,
     /// Screen to return to when the Settings dialog closes.
@@ -248,12 +266,15 @@ impl App {
             pending: None,
             overlay_start: None,
             niri_pick: None,
+            #[cfg(not(windows))]
+            niri_screen: None,
             scroll_rx: None,
             _tray: tray,
             tray_rx,
             hidden: false,
             toolbar_drag: None,
             cursor: win::Cursor::Arrow,
+            own_pointer: false,
             quit: false,
             tools: tools::Tools::default(),
             after_settings: false,
@@ -312,7 +333,7 @@ impl App {
         let e = self.settings.toolbar_extras;
         let mut v = Vec::new();
         if e & extras::OPEN != 0 {
-            v.push((Btn::Open, Icon::Open, "Open File in Editor"));
+            v.push((Btn::Open, Icon::Open, "Abrir arquivo no editor"));
         }
         #[cfg(not(windows))]
         let niri = win::is_niri();
@@ -324,7 +345,7 @@ impl App {
             if niri {
                 "Escolher janela para capturar"
             } else {
-                "Capture Active Window"
+                "Capturar janela ativa"
             },
         ));
         v.push((
@@ -333,73 +354,65 @@ impl App {
             if niri {
                 "Escolher janela com um clique"
             } else {
-                "Capture Window / Object"
+                "Capturar janela ou objeto"
             },
         ));
         v.push((
             Btn::Act(Action::Rectangle),
             Icon::Rect,
-            "Capture Rectangular Region",
+            "Capturar região retangular",
         ));
         v.push((
             Btn::Act(Action::Freehand),
             Icon::Freehand,
-            "Capture Freehand Region",
+            "Capturar região à mão livre",
         ));
         v.push((
             Btn::Act(Action::Fixed),
             Icon::Fixed,
-            "Capture Fixed-Size Region",
+            "Capturar região de tamanho fixo",
         ));
         v.push((
             Btn::Act(Action::Scrolling),
             Icon::Scroll,
-            "Capture Scrolling Window",
+            "Capturar janela com rolagem",
         ));
         v.push((
             Btn::Act(Action::FullScreen),
             Icon::Full,
-            "Capture Full Screen",
+            "Capturar tela inteira",
         ));
         if e & extras::RECORDER != 0 {
-            v.push((Btn::Act(Action::Recorder), Icon::Record, "Screen Recorder"));
+            v.push((Btn::Act(Action::Recorder), Icon::Record, "Gravador de tela"));
         }
         if e & extras::REPEAT != 0 {
             v.push((
                 Btn::Act(Action::RepeatLast),
                 Icon::Repeat,
-                "Repeat Last Capture",
+                "Repetir última captura",
             ));
         }
         if e & extras::MAGNIFIER != 0 {
-            v.push((
-                Btn::Act(Action::Magnifier),
-                Icon::Magnifier,
-                "Screen Magnifier",
-            ));
+            v.push((Btn::Act(Action::Magnifier), Icon::Magnifier, "Lupa de tela"));
         }
         if e & extras::PICKER != 0 {
             v.push((
                 Btn::Act(Action::ColorPicker),
                 Icon::Picker,
-                "Screen Color Picker",
+                "Conta-gotas de tela",
             ));
         }
         if e & extras::CROSSHAIR != 0 {
-            v.push((
-                Btn::Act(Action::Crosshair),
-                Icon::Crosshair,
-                "Screen Crosshair",
-            ));
+            v.push((Btn::Act(Action::Crosshair), Icon::Crosshair, "Mira de tela"));
         }
         if e & extras::RULER != 0 {
-            v.push((Btn::Act(Action::Ruler), Icon::Ruler, "Screen Ruler"));
+            v.push((Btn::Act(Action::Ruler), Icon::Ruler, "Régua de tela"));
         }
         if e & extras::PDF != 0 {
-            v.push((Btn::Pdf, Icon::Pdf, "Convert Images to a PDF File"));
+            v.push((Btn::Pdf, Icon::Pdf, "Converter imagens em PDF"));
         }
         if e & extras::JOIN != 0 {
-            v.push((Btn::Join, Icon::Join, "Join Images Side by Side"));
+            v.push((Btn::Join, Icon::Join, "Unir imagens lado a lado"));
         }
         v
     }
@@ -724,10 +737,83 @@ impl App {
         }
     }
 
+    /// A window is being chosen or captured on another thread; the toolbar stays hidden.
+    fn window_job(&self) -> bool {
+        #[cfg(not(windows))]
+        if self.niri_screen.is_some() {
+            return true;
+        }
+        self.niri_pick.is_some() || self.scroll_rx.is_some()
+    }
+
+    /// Niri: show the screen with the window under the pointer marked, to choose one.
     #[cfg(not(windows))]
-    fn choose_niri_window(&mut self, action: Action) {
+    fn show_niri_windows(&mut self, action: Action) {
         self.remember_toolbar_pos();
         self.modal = None;
+        win::hide_window(self.hwnd);
+        let (tx, rx) = mpsc::channel();
+        self.niri_screen = Some((action, rx));
+        std::thread::spawn(move || {
+            // Allow the compositor to remove the XWayland surface first.
+            std::thread::sleep(std::time::Duration::from_millis(400));
+            let _ = tx.send(win::niri_screen());
+        });
+    }
+
+    #[cfg(not(windows))]
+    fn poll_niri_screen(&mut self) {
+        let Some((action, rx)) = &self.niri_screen else {
+            return;
+        };
+        let action = *action;
+        let found = match rx.try_recv() {
+            Err(mpsc::TryRecvError::Empty) => return,
+            Err(mpsc::TryRecvError::Disconnected) => None,
+            Ok(found) => found
+                .map_err(|e| eprintln!("framely: janelas sem destaque: {e}"))
+                .ok(),
+        };
+        self.niri_screen = None;
+        let Some(found) = found else {
+            // Without positions the compositor's own picker still works, only unmarked.
+            self.capture_niri_window(action, None);
+            return;
+        };
+        let kind = if action == Action::Scrolling {
+            SelectKind::Scroll
+        } else {
+            SelectKind::Window
+        };
+        let windows = found
+            .windows
+            .iter()
+            .enumerate()
+            .map(|(top, (_, rect))| win::WinInfo {
+                rect: *rect,
+                top,
+                child: false,
+            })
+            .collect();
+        self.show_overlay(kind, Purpose::Capture, windows, found.shot, found.rect);
+        if let Screen::Overlay(o) = &mut self.screen {
+            o.ids = found.windows.iter().map(|(id, _)| *id).collect();
+        }
+    }
+
+    /// Niri: capture the window `id`, or let the user click one in the compositor's picker.
+    #[cfg(not(windows))]
+    fn capture_niri_window(&mut self, action: Action, id: Option<u64>) {
+        if action == Action::Scrolling {
+            self.scroll_niri_window(id);
+        } else {
+            self.choose_niri_window(action, id);
+        }
+    }
+
+    #[cfg(not(windows))]
+    fn choose_niri_window(&mut self, action: Action, id: Option<u64>) {
+        self.screen = Screen::Toolbar;
         win::hide_window(self.hwnd);
         let (tx, rx) = mpsc::channel();
         let with_cursor = self.settings.include_cursor;
@@ -737,7 +823,7 @@ impl App {
         std::thread::spawn(move || {
             // Allow the compositor to remove the XWayland surface before picking.
             std::thread::sleep(std::time::Duration::from_millis(400));
-            let _ = tx.send(win::pick_niri_window(with_cursor));
+            let _ = tx.send(win::pick_niri_window(id, with_cursor));
         });
     }
 
@@ -830,7 +916,14 @@ impl App {
     }
 
     fn begin_overlay(&mut self, kind: SelectKind, purpose: Purpose, ui: &mut Ui) {
-        let windows = if matches!(kind, SelectKind::Window | SelectKind::Scroll) {
+        // On Wayland only XWayland clients are listed, without their real position: the area to
+        // scroll is dragged instead.
+        #[cfg(not(windows))]
+        let list = kind == SelectKind::Window
+            || (kind == SelectKind::Scroll && !win::session_is_wayland());
+        #[cfg(windows)]
+        let list = matches!(kind, SelectKind::Window | SelectKind::Scroll);
+        let windows = if list {
             win::list_windows(self.hwnd, true)
         } else {
             Vec::new()
@@ -849,25 +942,7 @@ impl App {
             return;
         }
         match win::capture_virtual(self.settings.include_cursor) {
-            Ok((shot, rect)) => {
-                let texture = Texture2D::from_rgba8(shot.w as u16, shot.h as u16, &shot.rgba);
-                texture.set_filter(FilterMode::Linear);
-                self.screen = Screen::Overlay(Box::new(Overlay {
-                    shot,
-                    texture,
-                    origin: (rect.0, rect.1),
-                    kind,
-                    purpose,
-                    start: None,
-                    points: Vec::new(),
-                    windows,
-                    picked: None,
-                    fixed: (self.settings.fixed_w as i32, self.settings.fixed_h as i32),
-                    size_input: None,
-                }));
-                win::set_overlay(self.hwnd, rect);
-                self.hidden = false;
-            }
+            Ok((shot, rect)) => self.show_overlay(kind, purpose, windows, shot, rect),
             Err(e) => {
                 ui.toast(e, true);
                 if purpose == Purpose::Record {
@@ -879,6 +954,38 @@ impl App {
         }
     }
 
+    /// Cover the screen with its frozen picture `shot` to choose what to capture.
+    fn show_overlay(
+        &mut self,
+        kind: SelectKind,
+        purpose: Purpose,
+        windows: Vec<win::WinInfo>,
+        shot: Shot,
+        rect: win::Rect4,
+    ) {
+        let texture = Texture2D::from_rgba8(shot.w as u16, shot.h as u16, &shot.rgba);
+        texture.set_filter(FilterMode::Linear);
+        self.screen = Screen::Overlay(Box::new(Overlay {
+            shot,
+            texture,
+            origin: (rect.0, rect.1),
+            kind,
+            purpose,
+            start: None,
+            points: Vec::new(),
+            windows,
+            #[cfg(not(windows))]
+            ids: Vec::new(),
+            #[cfg(not(windows))]
+            picked_id: None,
+            picked: None,
+            fixed: (self.settings.fixed_w as i32, self.settings.fixed_h as i32),
+            size_input: None,
+        }));
+        win::set_overlay(self.hwnd, rect);
+        self.hidden = false;
+    }
+
     fn start_scroll(&mut self, rect: win::Rect4) {
         self.screen = Screen::Toolbar;
         win::hide_window(self.hwnd);
@@ -887,10 +994,31 @@ impl App {
         std::thread::spawn(move || {
             // Let the overlay disappear before the first frame is grabbed.
             std::thread::sleep(std::time::Duration::from_millis(250));
-            let cancel = std::sync::atomic::AtomicBool::new(false);
-            let _ = tx.send(scroll::capture(rect, interval, &cancel));
+            let _ = tx.send(scroll::capture(rect, interval).map(Some));
         });
         self.scroll_rx = Some(rx);
+    }
+
+    /// Niri: all of the window is captured while its content scrolls.
+    #[cfg(not(windows))]
+    fn scroll_niri_window(&mut self, id: Option<u64>) {
+        self.screen = Screen::Toolbar;
+        win::hide_window(self.hwnd);
+        let (tx, rx) = mpsc::channel();
+        self.scroll_rx = Some(rx);
+        self.settings.last_action = Some(Action::Scrolling);
+        let _ = self.settings.save();
+        let interval = self.settings.scroll_interval_ms as u64;
+        std::thread::spawn(move || {
+            // Allow the compositor to remove the XWayland surface before picking.
+            std::thread::sleep(std::time::Duration::from_millis(400));
+            let result = win::pick_niri_window_rect(id).and_then(|picked| {
+                picked
+                    .map(|rect| scroll::capture(rect, interval))
+                    .transpose()
+            });
+            let _ = tx.send(result);
+        });
     }
 
     fn action(&mut self, a: Action, ui: &mut Ui) {
@@ -914,8 +1042,7 @@ impl App {
         );
         if self.pending.is_some()
             || self.overlay_start.is_some()
-            || self.niri_pick.is_some()
-            || self.scroll_rx.is_some()
+            || self.window_job()
             || self.recorder.is_recording()
         {
             ui.toast("Aguarde ou pressione Esc para cancelar", true);
@@ -928,8 +1055,12 @@ impl App {
 
     fn execute_action(&mut self, a: Action, ui: &mut Ui) {
         #[cfg(not(windows))]
-        if matches!(a, Action::ActiveWindow | Action::WindowObject) && win::is_niri() {
-            self.choose_niri_window(a);
+        if matches!(
+            a,
+            Action::ActiveWindow | Action::WindowObject | Action::Scrolling
+        ) && win::is_niri()
+        {
+            self.show_niri_windows(a);
             return;
         }
         match a {
@@ -1058,6 +1189,10 @@ impl App {
             MenuItem::sep(),
             MenuItem::item(0, "Destino:").enabled(false),
         ];
+        #[cfg(not(windows))]
+        if win::is_niri() {
+            v.insert(1, MenuItem::item(ID_SCROLL_AREA, "Rolar apenas uma área…"));
+        }
         for (i, d) in Dest::ALL.iter().enumerate() {
             v.push(MenuItem::item(ID_DEST + i as u32, d.label()).checked(s.dest == *d));
         }
@@ -1121,6 +1256,9 @@ impl App {
             }
             i if (ID_DELAY..=ID_DELAY + 30).contains(&i) => self.settings.delay_secs = i - ID_DELAY,
             ID_CAPTURE_VISIBLE => return self.action(Action::Rectangle, ui),
+            ID_SCROLL_AREA => {
+                return self.request_overlay(SelectKind::Scroll, Purpose::Capture, ui)
+            }
             ID_CURSOR => self.settings.include_cursor = !self.settings.include_cursor,
             ID_CLIPBOARD => self.settings.also_clipboard = !self.settings.also_clipboard,
             ID_CAPTION => self.settings.auto_caption = !self.settings.auto_caption,
@@ -1250,12 +1388,13 @@ impl App {
         sep(ui, x);
         x += 10.0;
         let out_x = x;
-        let out_clicked = ui.tool_button(x, by, OUT_W, TOOL_W, Icon::Output, "Output", false);
+        let out_clicked = ui.tool_button(x, by, OUT_W, TOOL_W, Icon::Output, "Saída", false);
         x += OUT_W;
         sep(ui, x);
         x += 10.0;
         let gear_x = x;
-        let gear_clicked = ui.tool_button(x, by, TOOL_W, TOOL_W, Icon::Gear, "Settings", false);
+        let gear_clicked =
+            ui.tool_button(x, by, TOOL_W, TOOL_W, Icon::Gear, "Configurações", false);
 
         let origin = win::window_pos(self.hwnd);
         let s = ui.scale;
@@ -1378,7 +1517,7 @@ impl App {
         };
         self.answer_modal(closed.tag, answer, ui);
         if self.modal.is_none()
-            && self.niri_pick.is_none()
+            && !self.window_job()
             && self.overlay_start.is_none()
             && matches!(self.screen, Screen::Toolbar)
         {
@@ -1455,8 +1594,15 @@ impl App {
             SelectKind::Fixed => {
                 "Clique para capturar • Shift+setas ou F2 mudam o tamanho • Esc cancela"
             }
-            SelectKind::Window => "Clique na janela ou objeto • Esc cancela",
-            SelectKind::Scroll => "Escolha a área a rolar • Esc cancela",
+            SelectKind::Window if cfg!(windows) => "Clique na janela ou objeto • Esc cancela",
+            SelectKind::Window => "Clique para capturar a janela em vermelho • Esc cancela",
+            SelectKind::Scroll if cfg!(windows) => "Escolha a área a rolar • Esc cancela",
+            SelectKind::Scroll if o.windows.is_empty() => {
+                "Arraste sobre a área a rolar • Esc cancela"
+            }
+            SelectKind::Scroll => {
+                "Clique para rolar a janela em vermelho ou arraste uma área • Esc cancela"
+            }
             _ => "Arraste para selecionar • Esc cancela",
         };
         let hw = ui.text_width(hint, 15.0) + 40.0;
@@ -1483,34 +1629,94 @@ impl App {
             let (sx, sy) = (o.origin.0 + mouse.x as i32, o.origin.1 + mouse.y as i32);
             if scroll {
                 let box_w = 330.0;
+                let lines = if cfg!(windows) {
+                    [
+                        "Rolagem automática : clique com o botão esquerdo",
+                        "Rolagem manual : segure a tecla CTRL",
+                    ]
+                } else if o.windows.is_empty() {
+                    [
+                        "Arraste sobre a parte da janela que rola",
+                        "Esc ou Espaço interrompem a rolagem",
+                    ]
+                } else {
+                    [
+                        "Arraste sobre a área que rola ou clique na janela",
+                        "Esc ou Espaço interrompem a rolagem",
+                    ]
+                };
                 let (bx, by) = (size.x - box_w - 24.0, size.y - 96.0);
                 ui.round_rect(bx, by, box_w, 64.0, 6.0, Color::from_rgba(40, 90, 150, 235));
-                ui.text(
-                    "Rolagem automática : clique com o botão esquerdo",
-                    bx + 12.0,
-                    by + 20.0,
-                    14.0,
-                    WHITE,
-                );
-                ui.text(
-                    "Rolagem manual : segure a tecla CTRL",
-                    bx + 12.0,
-                    by + 44.0,
-                    14.0,
-                    WHITE,
-                );
+                ui.text(lines[0], bx + 12.0, by + 20.0, 14.0, WHITE);
+                ui.text(lines[1], bx + 12.0, by + 44.0, 14.0, WHITE);
             }
+            // Outside Windows there are no child controls to pick, so the area can be dragged;
+            // a plain click still takes the window under the pointer.
+            let drag = scroll && !cfg!(windows);
+            if drag {
+                if ui.pressed {
+                    o.start = Some(mouse);
+                }
+                if let Some(a) = o.start {
+                    let (at, span) = (a.min(mouse), (a - mouse).abs());
+                    if span.max_element() > 6.0 {
+                        draw_rectangle_lines(at.x, at.y, span.x, span.y, 4.0, SELECTION);
+                        if ui.released {
+                            o.start = None;
+                            let (at, span) = (at * scale, span * scale);
+                            if span.min_element() >= MIN_SCROLL_AREA {
+                                o.picked = Some((
+                                    o.origin.0 + at.x as i32,
+                                    o.origin.1 + at.y as i32,
+                                    span.x as i32,
+                                    span.y as i32,
+                                ));
+                            } else {
+                                ui.toast("Área pequena demais para rolar", true);
+                            }
+                        }
+                        return None;
+                    }
+                }
+            }
+            let chosen = if drag {
+                ui.released && o.start.take().is_some()
+            } else {
+                ui.pressed
+            };
             if let Some(w) = win::pick_at(&o.windows, sx, sy, true) {
                 let r = w.rect;
+                #[cfg(not(windows))]
+                let w_index = w.top;
                 let x = (r.0 - o.origin.0) as f32;
                 let y = (r.1 - o.origin.1) as f32;
-                let color = if scroll {
-                    Color::from_rgba(255, 0, 0, 255)
-                } else {
-                    ui.theme.accent
-                };
-                draw_rectangle_lines(x, y, r.2 as f32, r.3 as f32, 3.0, color);
-                if ui.pressed {
+                // what will be captured: undimmed, in a red frame
+                let (w, h) = (r.2 as f32, r.3 as f32);
+                draw_texture_ex(
+                    &o.texture,
+                    x,
+                    y,
+                    WHITE,
+                    DrawTextureParams {
+                        dest_size: Some(vec2(w, h)),
+                        source: Some(Rect::new(
+                            x * scale.x,
+                            y * scale.y,
+                            w * scale.x,
+                            h * scale.y,
+                        )),
+                        ..Default::default()
+                    },
+                );
+                draw_rectangle_lines(x, y, w, h, 8.0, SELECTION);
+                #[cfg(not(windows))]
+                if chosen {
+                    if let Some(id) = o.ids.get(w_index) {
+                        o.picked_id = Some(*id);
+                        return None;
+                    }
+                }
+                if chosen {
                     if scroll || o.purpose == Purpose::Record {
                         o.picked = Some(r);
                         return None;
@@ -1576,14 +1782,13 @@ impl App {
             let (fw, fh) = o.fixed;
             let (cx, cy) = (mouse.x * scale.x, mouse.y * scale.y);
             let (rx, ry) = (cx - fw as f32 / 2.0, cy - fh as f32 / 2.0);
-            let cyan = Color::from_rgba(0, 200, 220, 255);
             draw_rectangle_lines(
                 rx / scale.x,
                 ry / scale.y,
                 fw as f32 / scale.x,
                 fh as f32 / scale.y,
-                2.0,
-                cyan,
+                4.0,
+                SELECTION,
             );
             let label = format!("{fw}x{fh}.  Pressione F2 ou Shift+setas para mudar o tamanho.");
             let lw = ui.text_width(&label, 12.0) + 16.0;
@@ -1630,8 +1835,8 @@ impl App {
                     a.y.min(b.y),
                     (a.x - b.x).abs(),
                     (a.y - b.y).abs(),
-                    2.0,
-                    ui.theme.accent,
+                    4.0,
+                    SELECTION,
                 );
                 let label = format!(
                     "{} × {}",
@@ -1656,7 +1861,7 @@ impl App {
                 );
             } else {
                 for p in o.points.windows(2) {
-                    draw_line(p[0].x, p[0].y, p[1].x, p[1].y, 3.0, ui.theme.accent)
+                    draw_line(p[0].x, p[0].y, p[1].x, p[1].y, 3.0, SELECTION)
                 }
             }
         }
@@ -1940,7 +2145,7 @@ async fn main() {
                 }
             }
             while let Ok(ev) = app.tray_rx.try_recv() {
-                if app.niri_pick.is_some() {
+                if app.window_job() {
                     continue;
                 }
                 match ev {
@@ -1977,7 +2182,7 @@ async fn main() {
                 app.pending = None;
                 app.execute_action(action, &mut ui);
                 if app.overlay_start.is_none()
-                    && app.niri_pick.is_none()
+                    && !app.window_job()
                     && matches!(app.screen, Screen::Toolbar)
                     && !app.hidden
                 {
@@ -1999,6 +2204,8 @@ async fn main() {
                 app.begin_overlay(kind, purpose, &mut ui);
             }
         }
+        #[cfg(not(windows))]
+        app.poll_niri_screen();
         app.poll_niri_pick(&mut ui);
         if app.niri_pick.is_some() {
             next_frame().await;
@@ -2066,6 +2273,13 @@ async fn main() {
             win::set_cursor(app.hwnd, cursor);
             app.cursor = cursor;
         }
+        let own_pointer = chrome_cursor.is_none()
+            && matches!(app.screen, Screen::Editor)
+            && app.workspace.hand_at(ui.mouse);
+        if own_pointer != app.own_pointer {
+            show_mouse(!own_pointer);
+            app.own_pointer = own_pointer;
+        }
         match &app.screen {
             Screen::Toolbar => app.draw_toolbar(&mut ui),
             Screen::Overlay(_) => {
@@ -2079,6 +2293,16 @@ async fn main() {
                     }
                 } else {
                     captured = app.draw_overlay(&mut ui);
+                    #[cfg(not(windows))]
+                    if let Screen::Overlay(o) = &app.screen {
+                        if let Some(id) = o.picked_id {
+                            let action = match o.kind {
+                                SelectKind::Scroll => Action::Scrolling,
+                                _ => Action::WindowObject,
+                            };
+                            app.capture_niri_window(action, Some(id));
+                        }
+                    }
                     let (picked, purpose, kind) = match &app.screen {
                         Screen::Overlay(o) => (o.picked, o.purpose, o.kind),
                         _ => (None, Purpose::Capture, SelectKind::Rectangle),
@@ -2169,10 +2393,29 @@ async fn main() {
         }
         // a scrolling capture finishing on its worker thread
         if let Some(rx) = &app.scroll_rx {
-            if let Ok(result) = rx.try_recv() {
+            let result = match rx.try_recv() {
+                Err(mpsc::TryRecvError::Empty) => None,
+                Err(mpsc::TryRecvError::Disconnected) => {
+                    Some(Err("A captura rolável foi interrompida".into()))
+                }
+                Ok(result) => Some(result),
+            };
+            if let Some(result) = result {
                 app.scroll_rx = None;
                 match result {
-                    Ok(o) => captured = Some(o.shot),
+                    Ok(Some(o)) => {
+                        if !o.scrolled {
+                            ui.toast(
+                                "O conteúdo não rolou: só a parte visível foi capturada",
+                                true,
+                            );
+                        }
+                        captured = Some(o.shot);
+                    }
+                    Ok(None) => {
+                        app.toolbar_window();
+                        ui.toast("Seleção cancelada", false);
+                    }
                     Err(e) => {
                         app.toolbar_window();
                         ui.toast(e, true);

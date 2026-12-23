@@ -20,6 +20,8 @@ use std::rc::Rc;
 pub enum Tool {
     /// Select an area of the picture (default).
     Marquee,
+    /// Click to zoom into a spot, drag to move the picture.
+    Hand,
     /// Select / move an annotation.
     Select,
     Pen,
@@ -171,6 +173,8 @@ pub struct Editor {
     preview: Option<Preview>,
     drag: Option<Vec2>,
     pan_from: Option<(Vec2, Vec2)>,
+    /// Time of the last right click of the hand tool.
+    reduced_at: f64,
     move_from: Option<(Vec2, usize)>,
     ann_sel: Option<usize>,
     editing_text: Option<usize>,
@@ -285,6 +289,7 @@ impl Editor {
             preview: None,
             drag: None,
             pan_from: None,
+            reduced_at: f64::MIN,
             move_from: None,
             ann_sel: None,
             editing_text: None,
@@ -814,6 +819,38 @@ impl Editor {
         }
     }
 
+    /// Left click of the hand tool: the first one shows the spot in real size, the next ones
+    /// enlarge it.
+    fn hand_click(&mut self, at: Vec2) {
+        if self.zoom < 0.95 {
+            self.set_zoom_at(1.0, at);
+        } else {
+            self.zoom_at(1.5, at);
+        }
+    }
+    /// Right click of the hand tool: one step back, down to the whole picture.
+    fn hand_back(&mut self, at: Vec2) {
+        let (w, h) = (self.base.w as f32, self.base.h as f32);
+        let whole = fit_zoom(self.canvas.w, self.canvas.h, w, h, 12.0, false);
+        if self.zoom / 1.5 <= whole {
+            self.fit_window();
+        } else {
+            self.zoom_at(1.0 / 1.5, at);
+        }
+    }
+    /// The picture is being dragged from where the button went down.
+    pub fn is_dragged(&self, mouse: Vec2) -> bool {
+        self.pan_from
+            .is_some_and(|(from, _)| (mouse - from).length() >= 4.0)
+    }
+    /// The hand tool has just zoomed out; keeps its pointer visible after a quick click.
+    pub fn just_reduced(&self, now: f64) -> bool {
+        now - self.reduced_at < 0.8
+    }
+    /// The point (UI units) is over the document area.
+    pub fn over_canvas(&self, p: Vec2) -> bool {
+        self.canvas.contains(p)
+    }
     pub fn zoom_at(&mut self, factor: f32, at: Vec2) {
         self.set_zoom_at((self.zoom * factor).clamp(MIN_ZOOM, MAX_ZOOM), at);
     }
@@ -983,6 +1020,8 @@ impl Editor {
         let font = ui.font.clone();
         let s = ui.scale;
         ui.rect(canvas.x, canvas.y, canvas.w, canvas.h, t.bg);
+        // A zoomed picture is larger than the document area: keep it off the bars and the title.
+        ui.clip(Some(canvas));
 
         // ---- picture (preview replaces base + annotations while a dialog is open)
         let previewing = self.preview.is_some();
@@ -1132,6 +1171,7 @@ impl Editor {
                 .collect();
             dashed_polyline_open(&v, s, ui.time);
         }
+        ui.clip(None);
 
         // ---- pointer interaction
         let over_canvas = live
@@ -1157,7 +1197,9 @@ impl Editor {
         }
         let pan_btn = is_mouse_button_down(MouseButton::Middle)
             || is_mouse_button_down(MouseButton::Right)
-            || (is_key_down(KeyCode::Space) && !typing);
+            || (is_key_down(KeyCode::Space) && !typing)
+            // a pan started by a tool lasts while the left button is held
+            || (self.pan_from.is_some() && ui.down);
         if over_canvas || self.pan_from.is_some() {
             if pan_btn
                 && (ui.pressed
@@ -1175,6 +1217,19 @@ impl Editor {
                     self.offset = off0 + (ui.mouse - from);
                 } else {
                     self.pan_from = None;
+                    let still = (ui.mouse - from).length() < 4.0;
+                    if ts.tool == Tool::Hand && still {
+                        let shift =
+                            is_key_down(KeyCode::LeftShift) || is_key_down(KeyCode::RightShift);
+                        if is_mouse_button_released(MouseButton::Right) {
+                            self.hand_back(ui.mouse);
+                            self.reduced_at = ui.time;
+                        } else if ui.released && shift {
+                            self.fit_window();
+                        } else if ui.released {
+                            self.hand_click(ui.mouse);
+                        }
+                    }
                 }
             }
         }
@@ -1242,6 +1297,12 @@ impl Editor {
                     shift,
                 };
                 self.marquee(&ptr, ts.shape, p, pc, font)
+            }
+            Tool::Hand => {
+                if ui.pressed && over {
+                    self.pan_from = Some((ui.mouse, self.offset));
+                    self.fit = Fit::Free;
+                }
             }
             Tool::Select => {
                 if ui.pressed && over {
@@ -1806,6 +1867,30 @@ mod tests {
         let c = e.to_screen(vec2(125.0, 125.0));
         assert!((c.x - 100.0).abs() < 1e-3 && (c.y - 100.0).abs() < 1e-3);
         assert_eq!(e.fit, Fit::Free);
+    }
+
+    #[test]
+    fn hand_click_zooms_into_the_clicked_spot() {
+        let mut e = ed(1000, 8000);
+        e.set_canvas(Rect::new(0.0, 50.0, 400.0, 300.0));
+        e.fit_window();
+        e.apply_fit();
+        let whole = e.zoom();
+        let at = vec2(205.0, 300.0);
+        let spot = e.to_image(at);
+        for zoom in [1.0, 1.5, 2.25] {
+            e.hand_click(at);
+            assert_eq!(e.zoom(), zoom);
+            assert!((e.to_image(at) - spot).length() < 0.05);
+        }
+        e.hand_back(at);
+        assert!((e.zoom() - 1.5).abs() < 1e-4);
+        assert!((e.to_image(at) - spot).length() < 0.05);
+        for _ in 0..20 {
+            e.hand_back(at);
+            e.apply_fit();
+        }
+        assert_eq!(e.zoom(), whole, "stops at the whole picture");
     }
 
     #[test]
