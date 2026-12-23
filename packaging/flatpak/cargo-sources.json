@@ -925,19 +925,6 @@
     {
         "type": "archive",
         "archive-type": "tar-gzip",
-        "url": "https://static.crates.io/crates/macroquad/macroquad-0.4.16.crate",
-        "sha256": "1cbd54d99d4d3ac59deed7ee4927bbbf4eb33a55635530af3be9395a55746090",
-        "dest": "cargo/vendor/macroquad-0.4.16"
-    },
-    {
-        "type": "inline",
-        "contents": "{\"package\": \"1cbd54d99d4d3ac59deed7ee4927bbbf4eb33a55635530af3be9395a55746090\", \"files\": {}}",
-        "dest": "cargo/vendor/macroquad-0.4.16",
-        "dest-filename": ".cargo-checksum.json"
-    },
-    {
-        "type": "archive",
-        "archive-type": "tar-gzip",
         "url": "https://static.crates.io/crates/macroquad_macro/macroquad_macro-0.1.8.crate",
         "sha256": "64b1d96218903768c1ce078b657c0d5965465c95a60d2682fd97443c9d2483dd",
         "dest": "cargo/vendor/macroquad_macro-0.1.8"

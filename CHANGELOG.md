@@ -2,6 +2,8 @@
 
 ## Em desenvolvimento
 
+- Texto: usar muitos tamanhos de fonte podia, ao acaso, multiplicar a memória das letras na placa de vídeo e até fechar o Framely. O espaço agora cresce só quando enche.
+
 ## 0.3.2 - 2026-12-23
 
 - Captura rolável no Wayland. No niri, clique no botão de rolagem e depois na página: a janela inteira é capturada enquanto o conteúdo rola até o fim, a partir da posição atual. `Esc` ou `Espaço` interrompem e mantêm o que já foi capturado. **Rolar apenas uma área…**, no menu de saída, limita a captura a um retângulo; no sway e no Hyprland o botão abre essa seleção. Antes a função recusava sessões Wayland. No X11, a área também pode ser arrastada.

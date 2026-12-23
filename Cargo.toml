@@ -47,6 +47,8 @@ ksni = { version = "0.3.8", default-features = false, features = ["async-io", "b
 [patch.crates-io]
 # Miniquad 0.4.11 with OpenGL texture-binding invalidation on deletion.
 miniquad = { path = "vendor/miniquad" }
+# Macroquad 0.4.16 with the upstream font-atlas growth fix (8d602d3f), not yet released.
+macroquad = { path = "vendor/macroquad" }
 
 [profile.release]
 lto = "thin"

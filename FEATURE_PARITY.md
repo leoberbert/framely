@@ -97,7 +97,7 @@ Ainda não equivalente: gravador gera AVI MJPEG (+ áudio PCM), não WMV, e não
 | DPI/escala, múltiplos monitores | Não verificado |
 | Experiência das janelas | Controles com estados e foco visíveis, configurações em painel central, editor adaptável à largura e ferramentas congeladas com instruções e retorno explícito à barra; manter acessibilidade por teclado completa e escala de DPI como pendências |
 
-Perda de cores/texto preto: corrigida invalidação do cache de texturas OpenGL no Miniquad 0.4.11 local. `examples/render_regression.rs` verifica pixels RGB após substituir uma textura ligada e compara menus/imagem antes, durante e depois de crescimento do atlas; o CI Linux executa o teste sob Xvfb.
+Perda de cores/texto preto: corrigida invalidação do cache de texturas OpenGL no Miniquad 0.4.11 local. `examples/render_regression.rs` verifica pixels RGB após substituir uma textura ligada e compara menus/imagem antes, durante e depois de crescimento do atlas; o CI Linux executa o teste sob Xvfb. O teste falhava às vezes (`gl.rs`, tamanho 2³² em `u32`) porque o Macroquad 0.4.16 dobrava o atlas quando um glifo terminava a até 1 px da borda, em ordem aleatória de `HashMap`, até 32768×32768; corrigido em `vendor/macroquad` com o commit upstream `8d602d3f`.
 
 ### Ferramentas de tela e gravador: segunda rodada (2026-12-01)
 Diferenças com verificação executada, e as que ficaram sem verificação visual, estão em `PENDENCIAS_PARIDADE.md`.
