@@ -2,6 +2,8 @@
 
 ## Em desenvolvimento
 
+## 0.3.3 - 2026-12-23
+
 - Texto: usar muitos tamanhos de fonte podia, ao acaso, multiplicar a memória das letras na placa de vídeo e até fechar o Framely. O espaço agora cresce só quando enche.
 
 ## 0.3.2 - 2026-12-23
