@@ -10,6 +10,8 @@ mod editor_icons;
 mod editor_menus;
 mod fx;
 mod img;
+#[cfg(not(windows))]
+mod kde_cast;
 mod magnifier;
 mod modal;
 mod output;

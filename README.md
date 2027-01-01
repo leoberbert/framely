@@ -42,7 +42,7 @@ Framely foi reconstruído de forma independente a partir de evidências funciona
 | ✏️ **Editor de imagens** | Desenho, formas, texto, numeração, pixelização, recorte, rotação, redimensionamento, borda, marca d'água, desfazer/refazer e abas. |
 | ✋ **Mão no editor** | Amplie, reduza e mova a captura com o mouse, direto no ponto que interessa. |
 | 🔎 **Ferramentas de tela** | Lupa, conta-gotas, mira e régua sobre uma imagem congelada da tela. |
-| 🎥 **Gravador** | AVI MJPEG com áudio opcional do microfone; em X11 e, pelo `wf-recorder`, no niri, sway e Hyprland. |
+| 🎥 **Gravador** | AVI MJPEG com áudio opcional do microfone; em X11, pelo `wf-recorder` no niri, sway e Hyprland e, no KDE Plasma, pelo protocolo de captura do KWin. |
 | 📦 **Pacotes** | AUR, AppImage, Flatpak e zip portátil para Windows, todos gerados e verificados pelo CI. |
 
 ## Instalação
@@ -111,7 +111,7 @@ Ative pelo botão **Mão** ou pela tecla `Q`:
 | **Hyprland / sway** | ⚠️ janela ativa por `hyprctl`/`swaymsg` e captura por `grim`; não exercitados |
 | **Windows 10+** | ✅ build e testes no CI; interação visual exige validação manual |
 
-No Wayland, o gravador usa o `wf-recorder` (compositores com wlr-screencopy); GNOME e KDE ainda não gravam. A captura rolável funciona em compositores com wlr-virtual-pointer, wlr-screencopy e layer-shell (validada no niri; sway e Hyprland não testados). GNOME, KDE e, em geral, o Flatpak não dão esse acesso. Atalhos globais no Wayland só funcionam com uma janela X11 em foco. Detalhes por função: [FEATURE_PARITY.md](FEATURE_PARITY.md).
+No Wayland, o gravador usa o `wf-recorder` (compositores com wlr-screencopy). No KDE a gravação usa o protocolo de captura do próprio KWin, sem janela de permissão, e o `gst-launch-1.0` com `gst-plugin-pipewire` entrega os quadros. A captura rolável funciona em compositores com wlr-virtual-pointer, wlr-screencopy e layer-shell (validada no niri; sway e Hyprland não testados). GNOME, KDE e, em geral, o Flatpak não dão esse acesso. Atalhos globais no Wayland só funcionam com uma janela X11 em foco. Detalhes por função: [FEATURE_PARITY.md](FEATURE_PARITY.md).
 
 ## Desenvolvimento
 

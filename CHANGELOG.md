@@ -2,6 +2,8 @@
 
 ## Em desenvolvimento
 
+- Gravador de tela no KDE Plasma (Wayland): sem `wlr-screencopy`, o Framely pede ao próprio KWin os quadros da região (protocolo `zkde_screencast_unstable_v1`), sem janela de permissão, e o `gst-launch-1.0` (`gst-plugin-pipewire`) os entrega ao gravador. O `framely.desktop` declara o protocolo em `X-KDE-Wayland-Interfaces`, como o Spectacle, para versões do Plasma que o restrinjam. Só o KDE usa esse caminho, escolhido internamente; as demais sessões seguem como antes. Testado no KDE Plasma 6.8.
+
 ## 0.3.3 - 2026-12-23
 
 - Texto: usar muitos tamanhos de fonte podia, ao acaso, multiplicar a memória das letras na placa de vídeo e até fechar o Framely. O espaço agora cresce só quando enche.

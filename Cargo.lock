@@ -419,9 +419,11 @@ dependencies = [
  "macroquad",
  "serde",
  "serde_json",
+ "wayland-backend",
  "wayland-client",
  "wayland-protocols",
  "wayland-protocols-wlr",
+ "wayland-scanner",
  "windows-sys 0.61.2",
  "x11rb",
 ]
