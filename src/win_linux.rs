@@ -862,8 +862,18 @@ pub fn capture_rect(px: i32, py: i32, w: i32, h: i32, with_cursor: bool) -> Resu
 
 const WAYLAND_RECORDER_MISSING: &str = "No Wayland, a gravação de tela usa o wf-recorder (niri, sway, Hyprland e outros compositores wlroots). Instale o pacote wf-recorder.";
 
-/// Screen recording: X11 grabs each frame directly; Wayland streams frames from `wf-recorder`.
+const KDE_RECORDER_UNAVAILABLE: &str = "No KDE, a gravação de tela precisa do gst-launch-1.0 (pacote gst-plugin-pipewire) e do Framely instalado por pacote: o framely.desktop é que libera a captura de tela pelo KWin.";
+
+/// Screen recording: X11 grabs each frame directly; Wayland streams frames from `wf-recorder`,
+/// or from KWin through GStreamer on KDE Plasma.
 pub fn screen_recording() -> Result<(), String> {
+    if kde_session() {
+        return if on_path("gst-launch-1.0") && crate::kde_cast::allowed() {
+            Ok(())
+        } else {
+            Err(KDE_RECORDER_UNAVAILABLE.into())
+        };
+    }
     if session_is_wayland() && !host_has("wf-recorder") {
         return Err(WAYLAND_RECORDER_MISSING.into());
     }
@@ -878,6 +888,9 @@ pub struct ScreenStream {
     ended: Arc<std::sync::atomic::AtomicBool>,
     errors: Arc<Mutex<String>>,
     readers: Vec<std::thread::JoinHandle<()>>,
+    /// KDE: the KWin stream must outlive the reader.
+    _cast: Option<crate::kde_cast::KdeCast>,
+    tool: &'static str,
 }
 
 /// The frame source for a recording: `None` on X11, where `capture_rect` is cheap.
@@ -890,9 +903,15 @@ pub fn screen_stream(rect: Rect4, fps: u32) -> Result<Option<ScreenStream>, Stri
 }
 
 impl ScreenStream {
-    fn open((x, y, w, h): Rect4, fps: u32) -> Result<ScreenStream, String> {
-        use std::sync::atomic::{AtomicBool, Ordering};
-        let mut child = host_command("wf-recorder")
+    fn open(rect: Rect4, fps: u32) -> Result<ScreenStream, String> {
+        if kde_session() {
+            return kde_stream(rect, fps);
+        }
+        Self::wf_recorder(rect, fps)
+    }
+
+    fn wf_recorder((x, y, w, h): Rect4, fps: u32) -> Result<ScreenStream, String> {
+        let child = host_command("wf-recorder")
             .args([
                 "-g",
                 &format!("{x},{y} {w}x{h}"),
@@ -917,18 +936,35 @@ impl ScreenStream {
             .stderr(Stdio::piped())
             .spawn()
             .map_err(|e| format!("Não foi possível iniciar o wf-recorder: {e}"))?;
-        let mut out = child.stdout.take().ok_or("wf-recorder sem saída")?;
-        let mut err = child.stderr.take().ok_or("wf-recorder sem saída")?;
+        Self::from_child("wf-recorder", child, 3, None, (w as u32, h as u32))
+    }
+
+    /// Reads `w*h*bpp` byte frames (RGB or RGBx) from the child's stdout, keeping the newest.
+    fn from_child(
+        tool: &'static str,
+        mut child: std::process::Child,
+        bpp: usize,
+        cast: Option<crate::kde_cast::KdeCast>,
+        (fw, fh): (u32, u32),
+    ) -> Result<ScreenStream, String> {
+        use std::sync::atomic::{AtomicBool, Ordering};
+        let mut out = child
+            .stdout
+            .take()
+            .ok_or_else(|| format!("{tool} sem saída"))?;
+        let mut err = child
+            .stderr
+            .take()
+            .ok_or_else(|| format!("{tool} sem saída"))?;
         let latest = Arc::new(Mutex::new(None));
         let ended = Arc::new(AtomicBool::new(false));
         let errors = Arc::new(Mutex::new(String::new()));
         let (l, e) = (latest.clone(), ended.clone());
-        let (fw, fh) = (w as u32, h as u32);
         let frames = std::thread::spawn(move || {
-            let mut rgb = vec![0u8; fw as usize * fh as usize * 3];
+            let mut rgb = vec![0u8; fw as usize * fh as usize * bpp];
             while out.read_exact(&mut rgb).is_ok() {
                 let mut shot = Shot::new(fw, fh);
-                for (d, s) in shot.rgba.chunks_exact_mut(4).zip(rgb.chunks_exact(3)) {
+                for (d, s) in shot.rgba.chunks_exact_mut(4).zip(rgb.chunks_exact(bpp)) {
                     d.copy_from_slice(&[s[0], s[1], s[2], 255]);
                 }
                 if let Ok(mut slot) = l.lock() {
@@ -951,6 +987,8 @@ impl ScreenStream {
             ended,
             errors,
             readers: vec![frames, messages],
+            _cast: cast,
+            tool,
         };
         // The first frame proves the compositor accepted the capture.
         stream.frame(Duration::from_secs(5))?;
@@ -981,16 +1019,62 @@ impl ScreenStream {
             .rev()
             .find(|l| !l.trim().is_empty())
             .unwrap_or("sem resposta do compositor");
-        format!(
-            "O wf-recorder não conseguiu capturar a tela ({}). Ele exige um compositor com wlr-screencopy (niri, sway, Hyprland); GNOME e KDE ainda não são suportados.",
-            last.trim()
-        )
+        let last = last.trim();
+        if self.tool == "wf-recorder" {
+            format!("O wf-recorder não conseguiu capturar a tela ({last}). Ele exige um compositor com wlr-screencopy (niri, sway, Hyprland); GNOME e KDE ainda não são suportados.")
+        } else {
+            format!(
+                "O {} não conseguiu ler a tela compartilhada ({last}).",
+                self.tool
+            )
+        }
     }
+}
+
+// ---------------------------------------------------------------- KDE screencast
+
+/// KDE Plasma on Wayland has no wlr-screencopy: its own screencast protocol is used instead
+/// (`kde_cast`). GStreamer reads the stream on the machine itself, out of reach of the Flatpak
+/// sandbox, so the Flatpak keeps the `wf-recorder` path.
+fn kde_session() -> bool {
+    session_is_wayland()
+        && !in_flatpak()
+        && std::env::var("XDG_CURRENT_DESKTOP")
+            .is_ok_and(|d| d.split(':').any(|n| n.eq_ignore_ascii_case("KDE")))
+}
+
+/// KDE's own screencast protocol: KWin cuts the region out, `gst-launch-1.0` reads its PipeWire
+/// node and writes raw RGBx frames of the region size to stdout at a constant frame rate.
+fn kde_stream((x, y, w, h): Rect4, fps: u32) -> Result<ScreenStream, String> {
+    let cast = crate::kde_cast::KdeCast::open((x, y, w, h))?;
+    let child = Command::new("gst-launch-1.0")
+        .args(["-q", "pipewiresrc"])
+        .arg(format!("path={}", cast.node))
+        // KWin only sends a buffer when the screen changes: repeat the last one
+        .args([
+            "keepalive-time=100",
+            "do-timestamp=true",
+            "!",
+            "videoconvert",
+            "!",
+            "videoscale",
+            "!",
+        ])
+        .arg(format!("video/x-raw,format=RGBx,width={w},height={h}"))
+        .args(["!", "videorate", "!"])
+        .arg(format!("video/x-raw,framerate={fps}/1"))
+        .args(["!", "fdsink", "fd=1"])
+        .stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .map_err(|e| format!("Não foi possível iniciar o gst-launch-1.0: {e}"))?;
+    ScreenStream::from_child("gst-launch-1.0", child, 4, Some(cast), (w as u32, h as u32))
 }
 
 impl Drop for ScreenStream {
     fn drop(&mut self) {
-        // SIGINT ends wf-recorder cleanly; from the Flatpak, flatpak-spawn forwards it to the host.
+        // SIGINT ends wf-recorder and gst-launch cleanly; from the Flatpak, flatpak-spawn forwards it to the host.
         // SAFETY: signalling our own child process by its pid.
         unsafe {
             libc::kill(self.child.id() as libc::pid_t, libc::SIGINT);

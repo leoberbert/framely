@@ -8,4 +8,4 @@ Nenhum arquivo do aplicativo original foi incorporado nesta compilação. A inte
 - image — codificação e decodificação de imagens, licença MIT/Apache-2.0.
 - serde / serde_json — relatório de autoteste, licença MIT/Apache-2.0.
 - windows-sys — bindings oficiais da família Rust for Windows, licença MIT/Apache-2.0.
-
+- `protocols/zkde-screencast-unstable-v1.xml` — protocolo de captura de tela do KDE Plasma (`plasma-wayland-protocols`, © 2020-2021 Aleix Pol Gonzalez), licença LGPL-2.1-or-later preservada no cabeçalho do arquivo. Usado só para gerar a ligação Wayland em tempo de compilação (`wayland-scanner`).
